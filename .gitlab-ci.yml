@@ -1,0 +1,13 @@
+stages: [build]
+
+build-sif:
+  stage: build
+  tags: [apptainer] # needs a runner with apptainer and --fakeroot support
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
+  script:
+    - make sif ARGS=--force SIF=euclid_cluster_viz-$CI_COMMIT_SHORT_SHA.sif
+  artifacts:
+    paths:
+      - euclid_cluster_viz-*.sif
+    expire_in: 2 weeks

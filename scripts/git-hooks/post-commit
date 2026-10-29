@@ -1,0 +1,11 @@
+#!/bin/sh
+# Rebuild the Apptainer image in the background after commits on main/develop.
+# Install with: make install-hooks
+case "$(git rev-parse --abbrev-ref HEAD)" in
+  main|develop)
+    root="$(git rev-parse --show-toplevel)"
+    mkdir -p "$root/tmp"
+    (cd "$root" && make sif ARGS=--force >"$root/tmp/sif_build.log" 2>&1 &)
+    echo "post-commit: 'make sif' started in background (log: tmp/sif_build.log)"
+    ;;
+esac
