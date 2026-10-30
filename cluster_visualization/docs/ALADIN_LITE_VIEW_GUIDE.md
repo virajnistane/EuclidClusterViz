@@ -91,7 +91,7 @@ python generate_color_hips.py --input /path/color_tiles --preset nisp --output /
 # runs: java -Xmx16g -jar Aladin.jar -hipsgen in=... out=... id=... color=png
 ```
 
-Then set `color_hips = /path/hips_rgb` in `[paths]` and restart the app: "Euclid MER colour (local)" appears in the survey dropdown and the tiles are served from `/hips/rgb/`.
+Then set `color_hips = /path/hips_rgb` in `[paths]` and restart the app: "Euclid MER colour (local)" appears in the survey dropdown and is selected by default and the tiles are served from `/hips/rgb/`.
 
 | Preset | Red / Green / Blue | Notes |
 |---|---|---|

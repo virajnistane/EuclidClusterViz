@@ -2016,18 +2016,21 @@ class UICallbacks:
         def _init_mask_hips_path_store(_n):
             return mask_hips_url
 
-        # Offer the local MER colour HiPS (served at /hips/rgb) in the survey dropdown.
+        # Offer the local MER colour HiPS (served at /hips/rgb) in the survey dropdown and
+        # make it the default on page load; the later interval tick keeps the user's choice.
         has_color_hips = hips_url(self.config, "rgb") is not None
 
         @self.app.callback(
             Output("aladin-survey-dropdown", "options"),
+            Output("aladin-survey-dropdown", "value"),
             Input("aladin-preload-interval", "n_intervals"),
             prevent_initial_call=False,
         )
-        def _init_aladin_survey_options(_n):
+        def _init_aladin_survey_options(n):
             if not has_color_hips:
-                return dash.no_update
-            return ALADIN_SURVEY_OPTIONS + [COLOR_HIPS_OPTION]
+                return dash.no_update, dash.no_update
+            value = dash.no_update if n else COLOR_HIPS_OPTION["value"]
+            return ALADIN_SURVEY_OPTIONS + [COLOR_HIPS_OPTION], value
 
         # Aladin Lite comes from a pinned npm build on jsDelivr (an ES module with the CSS
         # bundled): the CDS "latest" URL hangs the view whenever the CDS servers are down.

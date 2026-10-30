@@ -33,6 +33,17 @@ class HipsRoutesTest(unittest.TestCase):
             resp.close()
             self.assertEqual(client.get("/hips/mask/properties").status_code, 404)
 
+    def test_missing_directory_is_logged(self):
+        from loguru import logger
+
+        messages = []
+        sink = logger.add(messages.append, level="WARNING")
+        self.addCleanup(logger.remove, sink)
+        config = SimpleNamespace(mask_hips_path=None, color_hips_path="/no/such/hips_rgb")
+        register_hips_routes(Flask(__name__), config)
+        self.assertEqual(len(messages), 1)
+        self.assertIn("/no/such/hips_rgb", messages[0])
+
     def test_hips_url(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = SimpleNamespace(
@@ -81,21 +92,26 @@ class _CollectingApp:
 
 
 class SurveyDropdownTest(unittest.TestCase):
-    def _options(self, config):
+    def _survey_callback(self, config):
         from cluster_visualization.callbacks.ui_callbacks import UICallbacks
 
         app = _CollectingApp()
         UICallbacks(app, config=config)
-        return app.callbacks["_init_aladin_survey_options"](1)
+        return app.callbacks["_init_aladin_survey_options"]
 
-    def test_local_colour_hips_offered_when_configured(self):
+    def test_local_colour_hips_offered_and_default_when_configured(self):
         with tempfile.TemporaryDirectory() as tmp:
-            options = self._options(SimpleNamespace(mask_hips_path=None, color_hips_path=tmp))
+            cb = self._survey_callback(SimpleNamespace(mask_hips_path=None, color_hips_path=tmp))
+        options, value = cb(None)  # page load
         self.assertEqual(options, ALADIN_SURVEY_OPTIONS + [COLOR_HIPS_OPTION])
+        self.assertEqual(value, COLOR_HIPS_OPTION["value"])
+        options, value = cb(1)  # preload tick: keep whatever the user picked
+        self.assertEqual(options, ALADIN_SURVEY_OPTIONS + [COLOR_HIPS_OPTION])
+        self.assertIs(value, dash.no_update)
 
     def test_no_change_without_colour_hips(self):
-        options = self._options(SimpleNamespace(mask_hips_path=None, color_hips_path=None))
-        self.assertIs(options, dash.no_update)
+        cb = self._survey_callback(SimpleNamespace(mask_hips_path=None, color_hips_path=None))
+        self.assertEqual(cb(None), (dash.no_update, dash.no_update))
 
 
 if __name__ == "__main__":

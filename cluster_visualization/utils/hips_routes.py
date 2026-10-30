@@ -20,6 +20,9 @@ def register_hips_routes(server, config):
     for name, attr in HIPS_ROUTES:
         url = hips_url(config, name)
         if url is None:
+            path = getattr(config, attr, None) if config else None
+            if path:
+                logger.warning(f"HiPS {name}: directory not found, not served: {path}")
             continue
         hips_dir = os.path.abspath(getattr(config, attr))
         server.add_url_rule(
