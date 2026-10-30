@@ -63,6 +63,11 @@ notebooks = [
     "nbformat>=4.2.0",
 ]
 
+# Colour MER tile / HiPS scripts (scripts/make_mer_color_tiles.py): AVM tags in the PNGs
+color-tiles = [
+    "pyavm>=0.9.6",
+]
+
 # Testing dependencies
 test = [
     "pytest>=8.4.2",
@@ -91,6 +96,7 @@ all = [
     "sphinx-rtd-theme>=1.0",
     "myst-parser>=0.18",
     "isort>=6.1.0",
+    "pyavm>=0.9.6",
 ]
 
 [project.scripts]

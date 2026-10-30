@@ -12,8 +12,10 @@ PACKAGE = Path(__file__).resolve().parents[1]
 
 # Whole files: CLI scripts whose stdout is their output, and dev tools
 ALLOWED_FILES = {
+    "scripts/generate_color_hips.py",
     "scripts/generate_mask_hips.py",
     "scripts/generate_catalog_catred_matches.py",
+    "scripts/make_mer_color_tiles.py",
     "scripts/write_prefetch_manifest.py",
     "src/test_dash_app.py",
     "utils/fix_syntax.py",

@@ -8,6 +8,7 @@ from pathlib import Path
 import glob
 from dash import Input, Output, State, html, dash, ALL, callback_context
 
+from cluster_visualization.ui.data_controls import ALADIN_SURVEY_OPTIONS, COLOR_HIPS_OPTION
 from cluster_visualization.ui.tour_steps import EXTRA_TOURS, SECTION_ORDER, TOUR_STEPS
 import dash_bootstrap_components as dbc
 import base64
@@ -15,6 +16,7 @@ import csv
 import io
 from loguru import logger
 
+from cluster_visualization.utils.hips_routes import hips_url
 from cluster_visualization.utils.log import LEVELS, current_level, setup_logging
 
 try:
@@ -2004,9 +2006,7 @@ class UICallbacks:
         )
 
         # Populate mask-hips-path-store: convert filesystem path → HTTP URL served by Flask.
-        _fs_path = getattr(self.config, "mask_hips_path", None) if self.config else None
-        import os as _os
-        mask_hips_url = "/hips/mask" if (_fs_path and _os.path.isdir(_fs_path)) else None
+        mask_hips_url = hips_url(self.config, "mask")
 
         @self.app.callback(
             Output("mask-hips-path-store", "data"),
@@ -2015,6 +2015,19 @@ class UICallbacks:
         )
         def _init_mask_hips_path_store(_n):
             return mask_hips_url
+
+        # Offer the local MER colour HiPS (served at /hips/rgb) in the survey dropdown.
+        has_color_hips = hips_url(self.config, "rgb") is not None
+
+        @self.app.callback(
+            Output("aladin-survey-dropdown", "options"),
+            Input("aladin-preload-interval", "n_intervals"),
+            prevent_initial_call=False,
+        )
+        def _init_aladin_survey_options(_n):
+            if not has_color_hips:
+                return dash.no_update
+            return ALADIN_SURVEY_OPTIONS + [COLOR_HIPS_OPTION]
 
         # Aladin Lite JS bridge: lazy-load CDN, init viewer, push catalog overlays.
         # Mask is added as a HiPS overlay image layer (no server data needed).
@@ -2047,6 +2060,8 @@ class UICallbacks:
                     var dec = vp.dec != null ? vp.dec : 0.0;
                     var fov = vp.fov != null ? vp.fov : 1.0;
                     var survey = data.survey || 'P/DESI-Legacy-Surveys/DR10/color';
+                    // Local HiPS served by this app (e.g. /hips/rgb): Aladin needs a full URL
+                    if (survey.charAt(0) === '/') { survey = window.location.origin + survey; }
 
                     function setupCatalogs(aladin) {
                         // Overlay registry: track references for explicit removal
@@ -2301,6 +2316,7 @@ class UICallbacks:
             """
             function(survey) {
                 if (survey && window._aladinInstance) {
+                    if (survey.charAt(0) === '/') { survey = window.location.origin + survey; }
                     window._aladinInstance.setImageSurvey(survey);
                 }
                 return window.dash_clientside.no_update;

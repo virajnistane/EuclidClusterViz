@@ -1,0 +1,277 @@
+"""Tests for scripts/make_mer_color_tiles.py (colour PNGs of MER tiles)."""
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+from astropy.io import fits
+from astropy.wcs import WCS
+from PIL import Image
+
+sys.path.insert(
+    0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+)
+import generate_color_hips as gch  # noqa: E402
+import generate_mask_hips as gmh  # noqa: E402
+import make_mer_color_tiles as mct  # noqa: E402
+
+TILE = 102023979
+
+
+def _header(n=200):
+    h = fits.Header()
+    h["NAXIS"] = 2
+    h["NAXIS1"] = n
+    h["NAXIS2"] = n
+    h["CTYPE1"] = "RA---TAN"
+    h["CTYPE2"] = "DEC--TAN"
+    h["CRPIX1"] = n / 2 + 0.5
+    h["CRPIX2"] = n / 2 + 0.5
+    h["CRVAL1"] = 59.3969696
+    h["CRVAL2"] = -48.0
+    h["CD1_1"] = -2.777777777778e-05
+    h["CD1_2"] = 0.0
+    h["CD2_1"] = 0.0
+    h["CD2_2"] = 2.777777777778e-05
+    return h
+
+
+def _bands(n=200, seed=0):
+    rng = np.random.default_rng(seed)
+    data = {
+        b: rng.normal(0.0, 2.0, (n, n)).astype(np.float32)
+        for b in ("VIS", "NIR-Y", "NIR-J", "NIR-H")
+    }
+    for b in data:
+        data[b][50:60, 50:60] += 300.0
+        data[b][:, :20] = 0.0  # blank strip outside coverage
+    return data
+
+
+def _world(w, x, y):
+    c = w.pixel_to_world(x, y)
+    return np.array([c.ra.deg, c.dec.deg])
+
+
+class ColorImageTest(unittest.TestCase):
+    def test_strips_match_whole_image(self):
+        data = _bands()
+        for preset in mct.PRESETS:
+            whole = mct.make_color_image(data, preset, [1.0, 1.0, 1.0], strip_rows=1000)
+            strips = mct.make_color_image(data, preset, [1.0, 1.0, 1.0], strip_rows=37)
+            np.testing.assert_array_equal(whole, strips, err_msg=preset)
+
+    def test_presets_give_rgba_uint8(self):
+        data = _bands()
+        for preset in mct.PRESETS:
+            out = mct.make_color_image(data, preset, [1.0, 1.0, 1.0])
+            self.assertEqual(out.shape, (200, 200, 4))
+            self.assertEqual(out.dtype, np.uint8)
+
+    def test_blank_pixels_are_transparent(self):
+        out = mct.make_color_image(_bands(), "nisp", [1.0, 1.0, 1.0])
+        self.assertTrue((out[:, :20, 3] == 0).all())
+        self.assertTrue((out[:, 20:, 3] == 255).all())
+
+    def test_nan_pixels_are_transparent(self):
+        data = _bands()
+        for b in data:
+            data[b][100, 100] = np.nan
+        out = mct.make_color_image(data, "vis-lum", [1.0, 1.0, 1.0])
+        self.assertEqual(out[100, 100, 3], 0)
+
+    def test_hsv_helpers_match_matplotlib(self):
+        try:
+            from matplotlib import colors
+        except ImportError:
+            self.skipTest("matplotlib not installed")
+        rng = np.random.default_rng(1)
+        rgb = rng.integers(0, 256, (50, 50, 3), dtype=np.uint8)
+        rgb[0, 0] = 0
+        rgb[0, 1] = 128
+
+        hsv = colors.rgb_to_hsv(rgb / 255.0)
+        hsv[..., 1] = np.clip(hsv[..., 1] * 1.3, 0, 1)
+        expected = (colors.hsv_to_rgb(hsv) * 255.0).astype(np.uint8)
+        np.testing.assert_allclose(mct._boost_saturation(rgb, 1.3), expected, atol=1)
+
+        value = rng.random((50, 50))
+        hsv = colors.rgb_to_hsv(rgb / 255.0)
+        hsv[..., 2] = value
+        expected = (colors.hsv_to_rgb(hsv) * 255.0).astype(np.uint8)
+        np.testing.assert_allclose(mct._replace_value(rgb, value), expected, atol=1)
+
+    def test_vis_scale_from_magzero(self):
+        self.assertAlmostEqual(mct.vis_to_nir_scale({"MAGZERO": 24.0}, {"MAGZERO": 26.5}), 10.0)
+        self.assertIsNone(mct.vis_to_nir_scale({}, {"MAGZERO": 30.0}))
+
+
+class HeaderTest(unittest.TestCase):
+    def test_png_text_hhh_and_avm_round_trip(self):
+        header = mct.compact_header(_header(), (200, 200))
+        rgba = np.zeros((200, 200, 4), dtype=np.uint8)
+        with tempfile.TemporaryDirectory() as tmp:
+            png = Path(tmp) / "x.png"
+            hhh = Path(tmp) / "x.hhh"
+            avm = mct.write_png(rgba, header, png)
+            mct.write_hhh(header, hhh)
+
+            ref = WCS(header)
+            for x, y in ((0, 0), (199, 0), (120.5, 33.0)):
+                expected = _world(ref, x, y)
+                np.testing.assert_allclose(_world(WCS(mct.read_png_header(png)), x, y), expected)
+                from_hhh = fits.Header.fromstring(hhh.read_text(), sep="\n")
+                np.testing.assert_allclose(_world(WCS(from_hhh), x, y), expected)
+                if avm:
+                    from pyavm import AVM
+
+                    w = AVM.from_image(str(png)).to_wcs()
+                    np.testing.assert_allclose(_world(w, x, y), expected, atol=1e-8)
+            self.assertEqual(Image.open(png).size, (200, 200))
+            self.assertFalse((Path(tmp) / "x.tmp.png").exists())
+
+    def test_lowres_header_matches_fullres(self):
+        full = mct.compact_header(_header(), (200, 200))
+        small = mct.scale_header(full, 10, (20, 20))
+        wf, ws = WCS(full), WCS(small)
+        # low-res pixel 0 is the average of full-res pixels 0..9, centred on 4.5
+        for xs, ys in ((0, 0), (19, 0), (7, 13)):
+            np.testing.assert_allclose(
+                _world(ws, xs, ys), _world(wf, xs * 10 + 4.5, ys * 10 + 4.5), atol=1e-9
+            )
+        self.assertEqual((small["NAXIS1"], small["NAXIS2"]), (20, 20))
+
+    def test_scale_header_with_cdelt(self):
+        h = WCS(_header()).to_header()  # PC + CDELT form
+        small = mct.scale_header(h, 4, (50, 50))
+        self.assertAlmostEqual(small["CDELT2"], h["CDELT2"] * 4)
+
+
+class FileLookupTest(unittest.TestCase):
+    def test_newest_file_and_tile_discovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = f"EUC_MER_BGSUB-MOSAIC-VIS_TILE{TILE}-AAA_20250101T000000.000000Z_00.00.fits.gz"
+            new = f"EUC_MER_BGSUB-MOSAIC-VIS_TILE{TILE}-BBB_20250809T070958.131539Z_00.00.fits.gz"
+            other = "EUC_MER_BGSUB-MOSAIC-VIS_TILE102000001-CCC_20250809T000000.0Z_00.00.fits.gz"
+            os.makedirs(os.path.join(tmp, "sub"))
+            for name in (old, new):
+                Path(tmp, name).touch()
+            Path(tmp, "sub", other).touch()
+            self.assertEqual(os.path.basename(mct.find_band_file(tmp, "VIS", TILE)), new)
+            self.assertIsNone(mct.find_band_file(tmp, "NIR-H", TILE))
+            self.assertEqual(mct.discover_tiles(tmp), [102000001, TILE])
+
+
+class ProcessTileTest(unittest.TestCase):
+    def test_writes_north_up_outputs(self):
+        n = 60
+        data = _bands(n)
+        data["NIR-H"][0:3, 30:33] += 5000.0  # bright red spot at FITS row 0 (south)
+        with tempfile.TemporaryDirectory() as tmp:
+            mosaic_dir = Path(tmp, "mosaics")
+            out_dir = Path(tmp, "out")
+            mosaic_dir.mkdir()
+            out_dir.mkdir()
+            for band, arr in data.items():
+                name = f"EUC_MER_BGSUB-MOSAIC-{band}_TILE{TILE}-X_20250809T000000.0Z_00.00.fits.gz"
+                fits.PrimaryHDU(arr, header=_header(n)).writeto(mosaic_dir / name)
+
+            mct.process_tile(str(mosaic_dir), TILE, ["nisp", "hjvis"], out_dir, lowres_factor=6)
+
+            stem = out_dir / mct.output_stem("nisp", TILE)
+            img = np.asarray(Image.open(stem.with_suffix(".png")))
+            self.assertEqual(img.shape, (n, n, 4))
+            self.assertGreater(img[-1, 31, 0], img[0, 31, 0])  # south spot on the bottom row
+            self.assertTrue(stem.with_suffix(".hhh").exists())
+            small = Image.open(f"{stem}_lowres.png")
+            self.assertEqual(small.size, (10, 10))
+            self.assertEqual(mct.read_png_header(f"{stem}_lowres.png")["NAXIS1"], 10)
+            self.assertTrue((out_dir / (mct.output_stem("hjvis", TILE) + ".png")).exists())
+
+            before = stem.with_suffix(".png").stat().st_mtime_ns
+            mct.process_tile(str(mosaic_dir), TILE, ["nisp"], out_dir)
+            self.assertEqual(stem.with_suffix(".png").stat().st_mtime_ns, before)
+
+
+class ColorHipsTest(unittest.TestCase):
+    def test_selects_full_resolution_pngs_of_one_preset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            nisp = mct.output_stem("nisp", TILE)
+            for name in (
+                f"{nisp}.png",
+                f"{nisp}.hhh",
+                f"{nisp}_lowres.png",
+                mct.output_stem("hjvis", TILE) + ".png",
+                mct.output_stem("nisp", 102000001) + ".png",
+            ):
+                Path(tmp, name).touch()
+            pairs = gch.select_inputs(tmp, "nisp")
+            self.assertEqual([p.name for p, _ in pairs], [f"{nisp}.png"])
+
+            staging = gch.stage_inputs(pairs, Path(tmp, "stage"))
+            self.assertEqual(
+                sorted(f.name for f in staging.iterdir()), [f"{nisp}.hhh", f"{nisp}.png"]
+            )
+            self.assertTrue((staging / f"{nisp}.png").is_symlink())
+
+    def test_hipsgen_command_with_directory_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp, ".rgb_input")
+            staging.mkdir()
+            hips_out = Path(tmp, "rgb")
+            jar = Path(tmp, "Aladin.jar")
+            jar.touch()
+
+            def fake_run(cmd, cwd):
+                Path(cwd, "rgb_tmp").mkdir()
+                return mock.Mock(returncode=0)
+
+            with mock.patch.object(gmh.subprocess, "run", side_effect=fake_run) as run:
+                gmh._run_hipsgen(
+                    jar,
+                    staging,
+                    hips_out,
+                    extra_args=["color=png", "order=12"],
+                    out_name="rgb_tmp",
+                    java_opts=["-Xmx4g"],
+                )
+            cmd = run.call_args[0][0]
+            self.assertEqual(cmd[:2], ["java", "-Xmx4g"])
+            self.assertIn("in=.rgb_input", cmd)
+            self.assertIn("out=rgb_tmp", cmd)
+            self.assertEqual(cmd[-2:], ["color=png", "order=12"])
+            self.assertTrue(hips_out.is_dir())
+
+    def test_mask_hipsgen_command_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fits_path = Path(tmp, "mask.fits")
+            fits_path.touch()
+            jar = Path(tmp, "Aladin.jar")
+            jar.touch()
+
+            def fake_run(cmd, cwd):
+                Path(cwd, "mask").mkdir()
+                return mock.Mock(returncode=0)
+
+            with mock.patch.object(gmh.subprocess, "run", side_effect=fake_run) as run:
+                gmh._run_hipsgen(jar, fits_path, Path(tmp, "out"))
+            self.assertEqual(
+                run.call_args[0][0],
+                [
+                    "java",
+                    "-jar",
+                    str(jar.resolve()),
+                    "-hipsgen",
+                    "in=mask.fits",
+                    "out=mask",
+                    "id=mask",
+                ],
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

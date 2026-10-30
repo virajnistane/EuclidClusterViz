@@ -62,13 +62,51 @@ The survey is selected from a `dcc.Dropdown` with id `aladin-survey-dropdown` (v
 
 | Label | HiPS ID | Notes |
 |---|---|---|
-| DSS2 Color | `P/DSS2/color` | Default. Digitized Sky Survey 2 color composite; broad sky coverage. |
-| Euclid VIS Q1 | `CDS/P/Euclid/Q1/VIS` | Euclid Q1 visible-band imaging. High resolution; coverage limited to Q1 footprint. |
-| Euclid NIR Q1 (color) | `CDS/P/Euclid/Q1/NIR` | Euclid Q1 near-infrared color composite (Y/J/H). |
-| 2MASS H | `P/2MASS/H` | 2 Micron All-Sky Survey H-band; full-sky near-infrared coverage. |
-| WISE W1 | `P/allWISE/color` | AllWISE color composite; useful for identifying galaxies and clusters at mid-infrared wavelengths. |
+| DESI Legacy DR10 | `CDS/P/DESI-Legacy-Surveys/DR10/color` | Default. Legacy Surveys DR10 colour composite. |
+| Euclid VIS Q1 | `CDS/P/Euclid/Q1/VIS` | Euclid Q1 visible-band imaging; Q1 footprint only. |
+| Euclid Q1 (color) | `CDS/P/Euclid/Q1/color` | Euclid Q1 colour composite; Q1 footprint only. |
+| PanSTARRS DR1 (Color) | `CDS/P/PanSTARRS/DR1/color-z-zg-g` | Pan-STARRS colour composite (Dec > −30°). |
+| Euclid MER colour (local) | `/hips/rgb` | Shown only when `[paths] color_hips` points to an existing HiPS. Built from local MER mosaics, see [Local Euclid MER colour HiPS](#local-euclid-mer-colour-hips). |
+
+Values starting with `/` are HiPS served by the app itself; the clientside code turns them into absolute URLs (`window.location.origin + value`) before calling `setImageSurvey`.
 
 The survey value is also included in the overlay JSON pushed to `aladin-overlay-data-store`, so the correct survey is applied when the viewer first initializes (not just when the dropdown changes post-init).
+
+---
+
+## Local Euclid MER colour HiPS
+
+The public Euclid HiPS cover Q1 only. For DR1/IDR tiles, build a colour HiPS from the local MER mosaics (`[paths] mosaic_dir`) in two steps, on the cluster:
+
+```bash
+cd cluster_visualization/scripts
+
+# 1. One colour PNG per MER tile (Lupton asinh with fixed cuts, so tiles match).
+#    ~10 GB memory per tile; run as an array job over tiles.
+python make_mer_color_tiles.py --config ../../config.ini --tiles 102023979 --preset nisp --out /path/color_tiles
+python make_mer_color_tiles.py --config ../../config.ini --all --preset nisp vis-lum hjvis --out /path/color_tiles
+
+# 2. One HiPS from all full-resolution PNGs of a preset (needs java and Aladin.jar).
+python generate_color_hips.py --input /path/color_tiles --preset nisp --output /path/hips_rgb --xmx 16g
+# runs: java -Xmx16g -jar Aladin.jar -hipsgen in=... out=... id=... color=png
+```
+
+Then set `color_hips = /path/hips_rgb` in `[paths]` and restart the app: "Euclid MER colour (local)" appears in the survey dropdown and the tiles are served from `/hips/rgb/`.
+
+| Preset | Red / Green / Blue | Notes |
+|---|---|---|
+| `nisp` (default) | NIR-H / NIR-J / NIR-Y | Same PSF in all bands, clean colours; ~0.5″ resolution. |
+| `vis-lum` | colour from `nisp`, brightness from VIS | VIS sharpness with NISP colours. |
+| `hjvis` | NIR-H / NIR-J / VIS | VIS is sharper than NIR, so bright cores look blue with red halos. |
+
+Notes:
+
+- Colours use `astropy.visualization.make_lupton_rgb` with fixed parameters (`stretch=10, Q=6, minimum=-1`, weights 1/1/1.5, saturation ×1.3, taken from M. Kluge's cluster-inspector cutouts). There are no per-tile percentiles, so adjacent tiles have the same brightness and colour and the HiPS has no seams.
+- VIS is in ADU/s and NIR in e⁻/s; VIS is rescaled to NIR-H units from the `MAGZERO` keywords, or with `--vis-scale` when they are missing.
+- Pixels with no data in any band are transparent, so the layer can sit over another survey.
+- Each PNG carries its WCS: a `FITS_HEADER` text chunk (read with `make_mer_color_tiles.read_png_header`) and AVM tags when `pyavm` is installed. The `.hhh` file next to it is the same header in the form hipsgen reads.
+- `*_lowres.png` (10× smaller, own WCS) is written for the standard view.
+- Disk: about 0.3–0.5 GB of PNG HiPS tiles per MER tile.
 
 ---
 

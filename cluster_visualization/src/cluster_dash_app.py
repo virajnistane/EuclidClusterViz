@@ -91,6 +91,7 @@ if src_path not in sys.path:
 from config import get_config
 from loguru import logger
 
+from cluster_visualization.utils.hips_routes import register_hips_routes
 from cluster_visualization.utils.log import ENV_VAR, LEVELS, choose_level, setup_logging
 
 
@@ -258,17 +259,9 @@ class ClusterVisualizationApp:
             compress=compress,
         )
 
-        # Serve HiPS tiles directory as static files so Aladin Lite can load them via HTTP.
-        _hips_path = getattr(config, "mask_hips_path", None)
-        if _hips_path and os.path.isdir(_hips_path):
-            from flask import send_from_directory
-            _hips_dir = os.path.abspath(_hips_path)
-
-            @self.app.server.route("/hips/mask/<path:filename>")
-            def serve_hips_tile(filename):
-                return send_from_directory(_hips_dir, filename)
-
-            logger.info(f"HiPS mask tiles served at /hips/mask/ from {_hips_dir}")
+        # Serve HiPS tile directories as static files so Aladin Lite can load them via HTTP:
+        # /hips/mask (corrected mask) and /hips/rgb (MER colour tiles).
+        register_hips_routes(self.app.server, config)
 
         # Add custom CSS if file exists
         if os.path.exists(css_path):

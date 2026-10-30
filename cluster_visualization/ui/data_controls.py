@@ -7,6 +7,15 @@ Contains UI components for CATRED data filtering and mosaic/healpix mask control
 import dash_bootstrap_components as dbc
 from dash import dcc, html
 
+# Aladin survey dropdown; a local colour HiPS (/hips/rgb) is appended at runtime when configured.
+ALADIN_SURVEY_OPTIONS = [
+    {"label": "DESI Legacy DR10", "value": "CDS/P/DESI-Legacy-Surveys/DR10/color"},
+    {"label": "Euclid VIS Q1", "value": "CDS/P/Euclid/Q1/VIS"},
+    {"label": "Euclid Q1 (color)", "value": "CDS/P/Euclid/Q1/color"},
+    {"label": "PanSTARRS DR1 (Color)", "value": "CDS/P/PanSTARRS/DR1/color-z-zg-g"},
+]
+COLOR_HIPS_OPTION = {"label": "Euclid MER colour (local)", "value": "/hips/rgb"}
+
 
 class DataControls:
     """Handles data control sections for CATRED and mosaic"""
@@ -345,12 +354,7 @@ class DataControls:
                                 # Survey selector — shown only in Aladin mode
                                 dcc.Dropdown(
                                     id="aladin-survey-dropdown",
-                                    options=[
-                                        {"label": "DESI Legacy DR10", "value": "CDS/P/DESI-Legacy-Surveys/DR10/color"},
-                                        {"label": "Euclid VIS Q1", "value": "CDS/P/Euclid/Q1/VIS"},
-                                        {"label": "Euclid Q1 (color)", "value": "CDS/P/Euclid/Q1/color"},
-                                        {"label": "PanSTARRS DR1 (Color)", "value": "CDS/P/PanSTARRS/DR1/color-z-zg-g"},
-                                    ],
+                                    options=ALADIN_SURVEY_OPTIONS,
                                     value="CDS/P/DESI-Legacy-Surveys/DR10/color",
                                     clearable=False,
                                     style={"display": "none"},

@@ -255,7 +255,7 @@ wheels = [
 
 [[package]]
 name = "cluster-visualization"
-version = "1.4.0"
+version = "1.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "astropy" },
@@ -284,12 +284,16 @@ all = [
     { name = "matplotlib" },
     { name = "mypy" },
     { name = "myst-parser" },
+    { name = "pyavm" },
     { name = "pylint" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-mock" },
     { name = "sphinx" },
     { name = "sphinx-rtd-theme" },
+]
+color-tiles = [
+    { name = "pyavm" },
 ]
 dev = [
     { name = "black" },
@@ -345,6 +349,8 @@ requires-dist = [
     { name = "plotly", specifier = "==6.3.0" },
     { name = "psutil", specifier = ">=5.9.0" },
     { name = "pyarrow", specifier = ">=17" },
+    { name = "pyavm", marker = "extra == 'all'", specifier = ">=0.9.6" },
+    { name = "pyavm", marker = "extra == 'color-tiles'", specifier = ">=0.9.6" },
     { name = "pylint", marker = "extra == 'all'", specifier = ">=4.0.0" },
     { name = "pylint", marker = "extra == 'dev'", specifier = ">=4.0.0" },
     { name = "pytest", marker = "extra == 'all'", specifier = ">=8.4.2" },
@@ -363,7 +369,7 @@ requires-dist = [
     { name = "tqdm", specifier = ">=4.70.1" },
     { name = "uv", specifier = ">=0.10.11" },
 ]
-provides-extras = ["dev", "notebooks", "test", "docs", "all"]
+provides-extras = ["dev", "notebooks", "color-tiles", "test", "docs", "all"]
 
 [[package]]
 name = "colorama"
@@ -1528,6 +1534,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/72/13/66e1402dcc860e1dc2760b1e0292c9a569b62b3bccab69def1b3e907d006/pyarrow-25.0.1-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:169d3429d5be7c752125890620f75a60776d38b0035eddae939651640822332e", size = 50040226, upload-time = "2026-08-10T12:40:35.186Z" },
     { url = "https://files.pythonhosted.org/packages/78/10/3f1a5497a7ef732ab0f03ecca3e66d89d9c0f57fdc61b4794c456b781f01/pyarrow-25.0.1-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:119297a6dc197e45d9c6d4415f7814a67ffa36c180d26f68c154c58067ae782d", size = 53149035, upload-time = "2026-08-10T12:40:41.454Z" },
     { url = "https://files.pythonhosted.org/packages/93/c0/37d4a7e8e2f7a6076283673d5298018ca26478b934c6ee369e10505ab32c/pyarrow-25.0.1-cp314-cp314t-win_amd64.whl", hash = "sha256:4288f27577352d608ca08553b0865e4a9b3aa14820c5d95b53337218d609835b", size = 28753071, upload-time = "2026-08-10T12:40:46.623Z" },
+]
+
+[[package]]
+name = "pyavm"
+version = "0.9.9"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/87/ac/a925d36dd37fc37f89afccc1f62ffa03b7344c8e4ff7850be7879b4497e6/pyavm-0.9.9.tar.gz", hash = "sha256:bc0f605d957c1fd6d7765523fcba8b9a72377ac6c51461c2a838fe44600bcd9a", size = 220572, upload-time = "2026-03-12T09:54:50.969Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/62/ab/ba8d2b40aee05cd986807d58ee324369eb16248b717a08b51eee977f8d33/pyavm-0.9.9-py3-none-any.whl", hash = "sha256:8bba0ee9645a8a9f215af9ceea67b494a6ee1fe380cebdc00ba99d781539ad76", size = 379786, upload-time = "2026-03-12T09:54:49.455Z" },
 ]
 
 [[package]]

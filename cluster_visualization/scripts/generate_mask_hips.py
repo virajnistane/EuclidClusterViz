@@ -104,25 +104,29 @@ def _validate(fits_path, hips_out):
         sys.exit("Error: 'java' not found on PATH. Install Java to run hipsgen.")
 
 
-def _run_hipsgen(aladin_jar, fits_path, hips_out):
+def _run_hipsgen(aladin_jar, fits_path, hips_out, extra_args=(), out_name=None, java_opts=()):
     """Run hipsgen from FITS parent using relative paths (mirrors create.sh), then move output.
 
     hipsgen requires a relative out= path in its CWD to work correctly. We use a temp sibling
     dir next to the FITS, then move it to the requested destination. The temp dir is always
     cleaned up — on success after the move, on failure before exit.
+
+    fits_path may also be a directory of input images; pass out_name then, since its stem
+    is the directory itself. extra_args are appended hipsgen key=value parameters.
     """
-    stem = fits_path.stem
+    stem = out_name or fits_path.stem
     tmp_out = fits_path.parent / stem
     if tmp_out.exists():
         print(f"Removing stale temp dir: {tmp_out}")
         shutil.rmtree(tmp_out)
 
     cmd = [
-        "java", "-jar", str(aladin_jar.resolve()),
+        "java", *java_opts, "-jar", str(aladin_jar.resolve()),
         "-hipsgen",
         f"in={fits_path.name}",
         f"out={stem}",
         f"id={stem}",
+        *extra_args,
     ]
     print(f"Running (cwd={fits_path.parent}): {' '.join(cmd)}")
 

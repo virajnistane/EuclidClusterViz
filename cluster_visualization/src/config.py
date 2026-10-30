@@ -156,6 +156,12 @@ class Config:
         else:
             self.mask_hips_path = None
 
+        if self.config_parser.has_option("paths", "color_hips"):
+            _val = self.config_parser.get("paths", "color_hips").strip()
+            self.color_hips_path = self._expand_path(_val) if _val else None
+        else:
+            self.color_hips_path = None
+
         # Project paths - use auto-detected git repository root
         self.project_root = self._detected_project_root
 
