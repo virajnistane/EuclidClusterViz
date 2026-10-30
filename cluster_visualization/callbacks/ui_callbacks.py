@@ -2029,6 +2029,24 @@ class UICallbacks:
                 return dash.no_update
             return ALADIN_SURVEY_OPTIONS + [COLOR_HIPS_OPTION]
 
+        # Aladin Lite comes from a pinned npm build on jsDelivr (an ES module with the CSS
+        # bundled): the CDS "latest" URL hangs the view whenever the CDS servers are down.
+        load_aladin_js = """
+                function loadAladin() {
+                    if (!window._aladinReady) {
+                        var timeout = new Promise(function(_, reject) {
+                            setTimeout(function() { reject('timed out after 20 s'); }, 20000);
+                        });
+                        window._aladinReady = Promise.race([
+                            import('https://cdn.jsdelivr.net/npm/aladin-lite@3.8.2/dist/aladin.js'),
+                            timeout
+                        ]).then(function(m) { window.A = m.default; return window.A; })
+                          .catch(function(e) { window._aladinReady = null; throw e; });
+                    }
+                    return window._aladinReady;
+                }
+        """
+
         # Aladin Lite JS bridge: lazy-load CDN, init viewer, push catalog overlays.
         # Mask is added as a HiPS overlay image layer (no server data needed).
         self.app.clientside_callback(
@@ -2036,6 +2054,25 @@ class UICallbacks:
             function(overlayData, viewMode) {
                 function dbg(msg) {
                     try { fetch('/log', {method:'POST', body: '[aladin-bridge] ' + msg}); } catch(e) {}
+                }
+                // Replace the "Loading sky view..." text so a failed start is visible
+                function showAladinError(msg) {
+                    clearTimeout(window._aladinWatchdog);
+                    dbg('error: ' + msg);
+                    console.error('[Aladin] ' + msg);
+                    var lbl = document.querySelector('#aladin-skeleton .skeleton-label');
+                    if (lbl) lbl.textContent = msg;
+                }
+                // Watchdog: if the skeleton is still up after 25 s, say which step never finished
+                if (viewMode === 'aladin') {
+                    if (!window._aladinInstance) window._aladinStage = 'waiting for overlay data';
+                    clearTimeout(window._aladinWatchdog);
+                    window._aladinWatchdog = setTimeout(function() {
+                        var sk = document.getElementById('aladin-skeleton');
+                        if (sk && sk.style.display !== 'none') {
+                            showAladinError('Aladin view did not start (stuck: ' + (window._aladinStage || 'unknown') + ')');
+                        }
+                    }, 25000);
                 }
                 if (!overlayData) { dbg('skip: no overlayData, viewMode=' + viewMode); return window.dash_clientside.no_update; }
                 // Only render when Aladin mode is active.
@@ -2238,9 +2275,15 @@ class UICallbacks:
                                 var divEl = document.getElementById('aladin-div');
                                 if (!divEl || divEl.offsetWidth === 0 || divEl.offsetHeight === 0) {
                                     if (attempts++ < 40) { setTimeout(tryInit, 50); }
+                                    else {
+                                        window._aladinLastFp = null;
+                                        showAladinError('Aladin view has no size; switch view and back');
+                                    }
                                     return;
                                 }
-                                var inst = A.aladin('#aladin-div', {
+                                var inst;
+                                try {
+                                    inst = A.aladin('#aladin-div', {
                                     target: ra + ' ' + dec,
                                     fov: fov,
                                     survey: survey,
@@ -2252,7 +2295,12 @@ class UICallbacks:
                                     showGotoControl: false,
                                     showShareControl: false,
                                     showProjectionControl: false
-                                });
+                                    });
+                                } catch(e) {
+                                    window._aladinLastFp = null;
+                                    showAladinError('Aladin Lite failed to start: ' + e);
+                                    return;
+                                }
                                 window._aladinInstance = inst;
 
                                 // Mask polygons are rendered via setupCatalogs from figure.data (no CDN needed)
@@ -2271,40 +2319,48 @@ class UICallbacks:
                                     });
                                 } catch(e) {}
 
+                                window._aladinStage = 'adding catalogs';
                                 clearTimeout(window._setupCatalogsTimer);
                                 window._setupCatalogsTimer = setTimeout(function() { setupCatalogs(inst); }, 50);
                             }
+                            window._aladinStage = 'waiting for the view to get a size';
                             tryInit();
                         }
                     };
 
+                    window._aladinStage = 'starting Aladin Lite (A.init)';
                     if (typeof A !== 'undefined' && A.init && typeof A.init.then === 'function') {
-                        A.init.then(doInit).catch(function(e) { console.error('[Aladin] A.init failed:', e); });
+                        A.init.then(doInit).catch(function(e) {
+                            window._aladinLastFp = null;
+                            showAladinError('Aladin Lite failed to start: ' + e);
+                        });
                     } else if (typeof A !== 'undefined') {
                         doInit();
                     }
                 }
 
-                // Lazy-load Aladin Lite CSS + JS from CDN on first call
-                if (!document.getElementById('aladin-css')) {
-                    var link = document.createElement('link');
-                    link.id = 'aladin-css'; link.rel = 'stylesheet';
-                    link.href = 'https://aladin.cds.unistra.fr/AladinLite/api/v3/latest/aladin.min.css';
-                    document.head.appendChild(link);
-                }
-                if (!document.getElementById('aladin-js')) {
-                    var script = document.createElement('script');
-                    script.id = 'aladin-js'; script.charset = 'utf-8';
-                    script.src = 'https://aladin.cds.unistra.fr/AladinLite/api/v3/latest/aladin.js';
-                    script.onload = function() { doAladinInit(overlayData); };
-                    document.head.appendChild(script);
+                if (typeof A !== 'undefined') {
+                    doAladinInit(overlayData);
                     return window.dash_clientside.no_update;
                 }
 
-                doAladinInit(overlayData);
+                // Lazy-load Aladin Lite on first call; init once with the latest data
+                /*LOAD_ALADIN*/
+                window._aladinPendingData = overlayData;
+                window._aladinStage = 'downloading Aladin Lite from jsDelivr';
+                if (!window._aladinInitQueued) {
+                    window._aladinInitQueued = true;
+                    loadAladin().then(function() {
+                        window._aladinInitQueued = false;
+                        doAladinInit(window._aladinPendingData);
+                    }).catch(function(e) {
+                        window._aladinInitQueued = false;
+                        showAladinError('Could not load Aladin Lite (' + e + ')');
+                    });
+                }
                 return window.dash_clientside.no_update;
             }
-            """,
+            """.replace("/*LOAD_ALADIN*/", load_aladin_js),
             Output("aladin-init-dummy", "children"),
             [Input("aladin-overlay-data-store", "data"),
              Input("view-mode-store", "data")],
@@ -2373,24 +2429,11 @@ class UICallbacks:
                         }
                     } catch(e) {}
                 }
-                if (!document.getElementById('aladin-css')) {
-                    var link = document.createElement('link');
-                    link.id = 'aladin-css'; link.rel = 'stylesheet';
-                    link.href = 'https://aladin.cds.unistra.fr/AladinLite/api/v3/latest/aladin.min.css';
-                    document.head.appendChild(link);
-                }
-                if (!document.getElementById('aladin-js')) {
-                    var script = document.createElement('script');
-                    script.id = 'aladin-js'; script.charset = 'utf-8';
-                    script.src = 'https://aladin.cds.unistra.fr/AladinLite/api/v3/latest/aladin.js';
-                    script.onload = function() { setTimeout(maybePreInit, 200); };
-                    document.head.appendChild(script);
-                } else {
-                    maybePreInit();
-                }
+                /*LOAD_ALADIN*/
+                loadAladin().then(function() { setTimeout(maybePreInit, 200); }).catch(function() {});
                 return window.dash_clientside.no_update;
             }
-            """,
+            """.replace("/*LOAD_ALADIN*/", load_aladin_js),
             Output("aladin-init-dummy", "children", allow_duplicate=True),
             Input("aladin-preload-interval", "n_intervals"),
             prevent_initial_call=True,
