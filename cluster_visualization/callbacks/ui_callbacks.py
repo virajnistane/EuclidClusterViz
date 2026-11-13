@@ -2100,8 +2100,12 @@ class UICallbacks:
                     var dec = vp.dec != null ? vp.dec : 0.0;
                     var fov = vp.fov != null ? vp.fov : 1.0;
                     var survey = data.survey || 'P/DESI-Legacy-Surveys/DR10/color';
-                    // Local HiPS served by this app (e.g. /hips/rgb): Aladin needs a full URL
-                    if (survey.charAt(0) === '/') { survey = window.location.origin + survey; }
+                    // Local HiPS served by this app (e.g. /hips/rgb): Aladin needs a full URL,
+                    // and a named layer so its stack shows a title instead of the URL
+                    function surveyLayer() {
+                        if (survey.charAt(0) !== '/') return survey;
+                        return A.imageHiPS(window.location.origin + survey, {name: 'Euclid MER colour'});
+                    }
 
                     function setupCatalogs(aladin) {
                         // Overlay registry: track references for explicit removal
@@ -2266,7 +2270,7 @@ class UICallbacks:
                             dbg('re-using existing instance: gotoRaDec+setupCatalogs');
                             window._aladinInstance.gotoRaDec(ra, dec);
                             window._aladinInstance.setFov(fov);
-                            window._aladinInstance.setImageSurvey(survey);
+                            window._aladinInstance.setImageSurvey(surveyLayer());
                             clearTimeout(window._setupCatalogsTimer);
                             window._setupCatalogsTimer = setTimeout(function() { setupCatalogs(window._aladinInstance); }, 50);
                         } else {
@@ -2289,7 +2293,7 @@ class UICallbacks:
                                     inst = A.aladin('#aladin-div', {
                                     target: ra + ' ' + dec,
                                     fov: fov,
-                                    survey: survey,
+                                    survey: surveyLayer(),
                                     cooFrame: 'ICRSd',
                                     showReticle: false,
                                     showZoomControl: false,
@@ -2375,7 +2379,9 @@ class UICallbacks:
             """
             function(survey) {
                 if (survey && window._aladinInstance) {
-                    if (survey.charAt(0) === '/') { survey = window.location.origin + survey; }
+                    if (survey.charAt(0) === '/') {
+                        survey = A.imageHiPS(window.location.origin + survey, {name: 'Euclid MER colour'});
+                    }
                     window._aladinInstance.setImageSurvey(survey);
                 }
                 return window.dash_clientside.no_update;
