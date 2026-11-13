@@ -106,6 +106,10 @@ Notes:
 - Pixels with no data in any band are transparent, so the layer can sit over another survey.
 - Each PNG carries its WCS: a `FITS_HEADER` text chunk (read with `make_mer_color_tiles.read_png_header`) and AVM tags when `pyavm` is installed. The `.hhh` file next to it is the same header in the form hipsgen reads.
 - `*_lowres.png` (10× smaller, own WCS) is written for the standard view.
+
+### Colour tiles in the standard view
+
+Set `color_tiles = /path/color_tiles` (the `--out` folder of `make_mer_color_tiles.py`) in `[paths]` and restart. In the mosaic controls, the provider list then has "Local MER colour (PNG)"; the source list holds the presets found in that folder. Rendering mosaics with this provider draws `EUC_MER_COLOR-<PRESET>_TILE<id>_lowres.png` for each MER tile in view, placed by the WCS stored in the PNG and transparent where there is no data. Tiles without a colour PNG are skipped with a warning in the log.
 - Disk: about 0.3–0.5 GB of PNG HiPS tiles per MER tile.
 
 ---

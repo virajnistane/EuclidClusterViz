@@ -5,10 +5,11 @@ Handles MER-Mosaic data rendering, clearing, and related UI interactions.
 Includes zoom-dependent MER-Mosaic and mask button state management.
 """
 
-from dash import Input, Output, State
+from dash import Input, Output, State, no_update
 from loguru import logger
 
 from cluster_visualization.src.visualization.trace_registry import CUTOUT_MASK_PREFIX
+from cluster_visualization.ui.data_controls import COLOR_PROVIDER_OPTION, MOSAIC_PROVIDER_OPTIONS
 
 
 class MOSAICCallbacks:
@@ -38,6 +39,7 @@ class MOSAICCallbacks:
 
     def setup_callbacks(self):
         """Setup all MER-Mosaic- and Mask-related callbacks"""
+        self._setup_mosaic_provider_options_callback()
         self._setup_mosaic_source_selector_callback()
         self._setup_mosaic_esa_format_visibility_callback()
         self._setup_mosaic_button_state_callback()
@@ -52,6 +54,21 @@ class MOSAICCallbacks:
         self._setup_mask_delete_callback()
         self._setup_mask_control_buttons_state_callback()
         self._setup_mask_opacity_callback()
+
+    def _setup_mosaic_provider_options_callback(self):
+        """Offer the local colour PNG provider when [paths] color_tiles is configured."""
+        handler = self.mosaic_handler
+        has_color_tiles = bool(handler) and handler.has_color_tiles()
+
+        @self.app.callback(
+            Output("mosaic-provider-selector", "options"),
+            Input("mosaic-provider-selector", "id"),
+            prevent_initial_call=False,
+        )
+        def init_mosaic_provider_options(_id):
+            if not has_color_tiles:
+                return no_update
+            return MOSAIC_PROVIDER_OPTIONS + [COLOR_PROVIDER_OPTION]
 
     def _setup_mosaic_source_selector_callback(self):
         """Setup callback for mosaic provider/source selectors and attribution text."""

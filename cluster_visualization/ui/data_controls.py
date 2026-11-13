@@ -16,6 +16,13 @@ ALADIN_SURVEY_OPTIONS = [
 ]
 COLOR_HIPS_OPTION = {"label": "Euclid MER colour (local)", "value": "/hips/rgb"}
 
+MOSAIC_PROVIDER_OPTIONS = [
+    {"label": "Local MER FITS", "value": "local_fits"},
+    {"label": "ESA Sky (Public HiPS)", "value": "esa_sky"},
+]
+# Added by the mosaic callbacks when [paths] color_tiles is configured
+COLOR_PROVIDER_OPTION = {"label": "Local MER colour (PNG)", "value": "local_color"}
+
 
 class DataControls:
     """Handles data control sections for CATRED and mosaic"""
@@ -485,10 +492,7 @@ class DataControls:
                                 html.Small("Provider", className="text-muted d-block mb-1"),
                                 dcc.Dropdown(
                                     id="mosaic-provider-selector",
-                                    options=[
-                                        {"label": "Local MER FITS", "value": "local_fits"},
-                                        {"label": "ESA Sky (Public HiPS)", "value": "esa_sky"},
-                                    ],
+                                    options=MOSAIC_PROVIDER_OPTIONS,
                                     value="local_fits",
                                     clearable=False,
                                     className="mb-2",

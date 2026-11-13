@@ -25,7 +25,7 @@ from astropy import wcs
 from astropy.io import fits
 from astropy.table import Table
 from astropy.units import UnitsWarning
-from PIL import Image
+from PIL import Image, features
 from loguru import logger
 
 try:
@@ -57,6 +57,15 @@ class MOSAICHandler:
             "attribution": "PanSTARRS DR1 (Color) / CDS",
         }
     ]
+
+    # Low-res colour PNGs written by scripts/make_mer_color_tiles.py (local_color provider)
+    COLOR_TILE_PATTERN = "EUC_MER_COLOR-{preset}_TILE{tile}_lowres.png"
+    COLOR_WEBP_QUALITY = 90
+    COLOR_PRESET_LABELS = {
+        "nisp": "NISP H/J/Y",
+        "vis-lum": "NISP colour, VIS brightness",
+        "hjvis": "H/J/VIS",
+    }
 
     def __init__(self, config=None):
         """Initiate MOSAICHandler with performance optimizations"""
@@ -97,6 +106,7 @@ class MOSAICHandler:
 
         # Mosaic provider and ESA discovery settings
         self.default_mosaic_provider = "local_fits"
+        self.color_tiles_dir = getattr(self.config, "color_tiles_path", None)
         if hasattr(self.config, "get_mosaic_provider_default"):
             self.default_mosaic_provider = self.config.get_mosaic_provider_default()
 
@@ -155,6 +165,9 @@ class MOSAICHandler:
             "esa": "esa_sky",
             "esa_sky": "esa_sky",
             "esasky": "esa_sky",
+            "local_color": "local_color",
+            "color": "local_color",
+            "colour": "local_color",
         }
         return alias_map.get(provider_norm, "local_fits")
 
@@ -213,6 +226,8 @@ class MOSAICHandler:
         provider_norm = self._normalize_provider(provider)
         if provider_norm == "esa_sky":
             return self._discover_esa_sources()
+        if provider_norm == "local_color":
+            return self._discover_color_presets()
 
         return [
             {
@@ -221,6 +236,72 @@ class MOSAICHandler:
                 "attribution": "Local Euclid MER FITS",
             }
         ]
+
+    def has_color_tiles(self) -> bool:
+        """True when [paths] color_tiles points to an existing folder."""
+        return bool(self.color_tiles_dir) and os.path.isdir(self.color_tiles_dir)
+
+    def _discover_color_presets(self) -> List[Dict[str, str]]:
+        """Colour presets that have at least one low-res PNG in the colour tiles folder."""
+        presets = set()
+        if self.has_color_tiles():
+            pattern = self.COLOR_TILE_PATTERN.format(preset="*", tile="*")
+            for path in glob.glob(os.path.join(self.color_tiles_dir, pattern)):
+                match = re.match(r"EUC_MER_COLOR-(.+)_TILE\d+_lowres\.png$", os.path.basename(path))
+                if match:
+                    presets.add(match.group(1).lower())
+        known = [p for p in self.COLOR_PRESET_LABELS if p in presets]
+        ordered = (known + sorted(presets - set(known))) or ["nisp"]
+        return [
+            {
+                "id": preset,
+                "label": self.COLOR_PRESET_LABELS.get(preset, preset),
+                "attribution": "Local Euclid MER colour PNG",
+            }
+            for preset in ordered
+        ]
+
+    def _load_local_color_tile(self, mertileid: int, preset: str):
+        """Load the low-res colour PNG of one MER tile with the WCS stored inside it."""
+        if not self.has_color_tiles():
+            logger.warning("No colour tiles folder: set [paths] color_tiles in the config")
+            return None
+        name = self.COLOR_TILE_PATTERN.format(preset=preset.upper(), tile=int(mertileid))
+        path = os.path.join(self.color_tiles_dir, name)
+        if not os.path.isfile(path):
+            logger.warning(f"No colour PNG for MER tile {mertileid}: {path}")
+            return None
+
+        with Image.open(path) as img:
+            header_text = getattr(img, "text", {}).get("FITS_HEADER")
+            rgba = np.asarray(img.convert("RGBA"))
+        if header_text:
+            header = fits.Header.fromstring(header_text)
+            tile_wcs = wcs.WCS(header)
+        else:
+            header = None
+            tile_wcs = self._wcs_from_avm(path)
+        if tile_wcs is None:
+            logger.warning(f"No WCS (FITS_HEADER chunk or AVM tags) in {path}")
+            return None
+
+        return {
+            "data": rgba,
+            "wcs": tile_wcs,
+            "header": header,
+            "mertileid": mertileid,
+            "file_path": path,
+        }
+
+    def _wcs_from_avm(self, path: str) -> Optional[wcs.WCS]:
+        """WCS from the AVM tags of an image; None without pyavm or without tags."""
+        try:
+            from pyavm import AVM
+
+            return AVM.from_image(path).to_wcs()
+        except Exception as exc:
+            logger.debug(f"No AVM WCS in {path}: {exc}")
+            return None
 
     def _discover_esa_sources(self) -> List[Dict[str, str]]:
         """Discover publicly available image surveys from a public MOC server endpoint."""
@@ -295,6 +376,10 @@ class MOSAICHandler:
             normalized_source = self.default_esa_source
         elif provider_norm == "local_fits":
             normalized_source = "local_mer"
+        elif provider_norm == "local_color":
+            presets = [src["id"] for src in self._discover_color_presets()]
+            if normalized_source not in presets:
+                normalized_source = presets[0]
 
         cache_key = self._build_cache_key(provider_norm, normalized_source, mertileid)
         if cache_key in self.traces_cache:
@@ -305,6 +390,8 @@ class MOSAICHandler:
             result = self._load_esa_cutout_by_mertile(
                 mertileid=mertileid, source_id=normalized_source, tile_bounds=tile_bounds
             )
+        elif provider_norm == "local_color":
+            result = self._load_local_color_tile(mertileid, normalized_source)
         else:
             result = self._load_local_mosaic_fits_data(mertileid=mertileid)
 
@@ -1411,13 +1498,14 @@ class MOSAICHandler:
         a MER tile at Dec -50). Each output pixel is looked up through the WCS.
 
         ``image`` is the downscaled tile with column 0 at FITS x = 0 and row 0 at
-        FITS y = 0; ``orig_shape`` is the full-resolution (ny, nx) the WCS
-        describes. Returns the resampled image (row 0 = dec_max, column 0 =
-        ra_max, same size as ``image``) and a mask of pixels inside the tile.
+        FITS y = 0, either 2D or (h, w, channels); ``orig_shape`` is the
+        full-resolution (ny, nx) the WCS describes. Returns the resampled image
+        (row 0 = dec_max, column 0 = ra_max, same size as ``image``) and a mask
+        of pixels inside the tile.
         """
         from scipy.ndimage import map_coordinates
 
-        h, w = image.shape
+        h, w = image.shape[:2]
         ny, nx = orig_shape
         ra = bounds["ra_max"] - (np.arange(w) + 0.5) * (bounds["ra_size_deg"] / w)
         dec = bounds["dec_max"] - (np.arange(h) + 0.5) * (bounds["dec_size_deg"] / h)
@@ -1429,7 +1517,15 @@ class MOSAICHandler:
         # Full-resolution pixel -> downscaled pixel (pixel centres)
         col = (x + 0.5) * (w / nx) - 0.5
         row = (y + 0.5) * (h / ny) - 0.5
-        out = map_coordinates(image, [row, col], order=1, mode="nearest")
+        if image.ndim == 3:
+            out = np.dstack(
+                [
+                    map_coordinates(image[..., c], [row, col], order=1, mode="nearest")
+                    for c in range(image.shape[2])
+                ]
+            )
+        else:
+            out = map_coordinates(image, [row, col], order=1, mode="nearest")
         out[~inside] = 0.0
         return out.astype(np.float32, copy=False), inside
 
@@ -1721,7 +1817,21 @@ class MOSAICHandler:
             logger.warning(f"Could not load mosaic data for tile {mertileid}")
             return None
 
-        if provider_norm == "esa_sky":
+        pil_img = None
+        if provider_norm == "local_color":
+            rgba = mosaic_info["data"]
+            orig_shape = rgba.shape[:2]
+            bounds = self._tile_radec_bounds(mosaic_info["wcs"], orig_shape)
+            # The PNG is north-up; the WCS counts rows from the south (FITS y = 0)
+            resampled, _ = self._resample_to_radec_grid(
+                rgba[::-1].astype(np.float32), mosaic_info["wcs"], orig_shape, bounds
+            )
+            # Alpha is 0 outside the tile and where no band has data
+            pil_img = Image.fromarray(
+                np.clip(resampled + 0.5, 0, 255).astype(np.uint8), mode="RGBA"
+            )
+            height, width = orig_shape
+        elif provider_norm == "esa_sky":
             processed_image = np.asarray(mosaic_info["data"], dtype=np.float32)
             esa_h, esa_w = processed_image.shape
             logger.debug(f"ESA cutout at native {esa_w}x{esa_h} (no server-side upscale)")
@@ -1753,8 +1863,8 @@ class MOSAICHandler:
                 processed_image[:, ::-1], mosaic_info["wcs"], orig_shape, bounds
             )
 
-        height, width = processed_image.shape
-
+        if pil_img is None:
+            height, width = processed_image.shape
 
         # layout.images placement (data coordinates), default anchors left/top:
         #   x=ra_max, sizex=ra_max-ra_min: on the reversed RA axis the image's
@@ -1762,28 +1872,36 @@ class MOSAICHandler:
         #   y=dec_max, sizey=dec_max-dec_min: PNG row 0 is the dec_max edge.
         # The image is stretched linearly over this box, so its pixels must lie on
         # a regular RA/Dec grid (see _resample_to_radec_grid).
-        img_uint8 = np.clip(png_pixels * 255, 0, 255).astype(np.uint8)
-        if inside is not None and not inside.all():
-            # Transparent outside the tile footprint (corners of the RA/Dec box)
-            alpha = np.where(inside, 255, 0).astype(np.uint8)
-            pil_img = Image.fromarray(np.dstack([img_uint8, alpha]), mode="LA")
-        else:
-            pil_img = Image.fromarray(img_uint8, mode="L")
+        if pil_img is None:
+            img_uint8 = np.clip(png_pixels * 255, 0, 255).astype(np.uint8)
+            if inside is not None and not inside.all():
+                # Transparent outside the tile footprint (corners of the RA/Dec box)
+                alpha = np.where(inside, 255, 0).astype(np.uint8)
+                pil_img = Image.fromarray(np.dstack([img_uint8, alpha]), mode="LA")
+            else:
+                pil_img = Image.fromarray(img_uint8, mode="L")
         buf = BytesIO()
-        pil_img.save(buf, format="PNG", optimize=True, compress_level=6)
+        image_format = "png"
+        if pil_img.mode == "RGBA" and features.check("webp"):
+            # A colour tile is several MB as PNG; lossy WebP keeps the alpha channel
+            image_format = "webp"
+            pil_img.save(buf, format="WEBP", quality=self.COLOR_WEBP_QUALITY, method=4)
+        else:
+            pil_img.save(buf, format="PNG", optimize=True, compress_level=6)
         b64 = base64.b64encode(buf.getvalue()).decode("ascii")
         logger.debug(
-            "Layout image tile {} ({}): RA {:.6f}..{:.6f}, Dec {:.6f}..{:.6f}, {}x{} px, PNG {:.1f} KB",
+            "Layout image tile {} ({}): RA {:.6f}..{:.6f}, Dec {:.6f}..{:.6f}, {}x{} px, {} {:.1f} KB",
             mertileid, provider_norm, bounds["ra_min"], bounds["ra_max"],
-            bounds["dec_min"], bounds["dec_max"], width, height, len(buf.getvalue()) / 1024,
+            bounds["dec_min"], bounds["dec_max"], width, height, image_format.upper(),
+            len(buf.getvalue()) / 1024,
         )
 
-        provider_label = "ESA" if provider_norm == "esa_sky" else "MER"
+        provider_label = {"esa_sky": "ESA", "local_color": "MER colour"}.get(provider_norm, "MER")
         cltile_suffix = f" CL{tileid}" if tileid is not None else ""
         image_name = f"Mosaic ({provider_label}) {mertileid}{cltile_suffix}"
 
         return {
-            "source": f"data:image/png;base64,{b64}",
+            "source": f"data:image/{image_format};base64,{b64}",
             "xref": "x",
             "yref": "y",
             "x": float(bounds["ra_max"]),
