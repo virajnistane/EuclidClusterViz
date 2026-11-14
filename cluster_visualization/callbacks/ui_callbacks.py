@@ -1460,14 +1460,10 @@ class UICallbacks:
                         logger.info("Cleared in-memory data cache")
 
                         # Clear disk cache entries for merged catalog
-                        if hasattr(self.data_loader, "cached") and self.data_loader.cached:
-                            cache_keys_to_remove = []
-                            for key in self.data_loader.cached.keys():
-                                if "merged_catalog" in key:
-                                    cache_keys_to_remove.append(key)
-                            for key in cache_keys_to_remove:
-                                del self.data_loader.cached[key]
-                                logger.info(f"Cleared disk cache entry: {key}")
+                        disk_cache = getattr(self.data_loader, "disk_cache", None)
+                        if disk_cache is not None:
+                            # Entries are named merged_catalog_<algorithm>_<hash>
+                            disk_cache.clear("merged_catalog")
 
                     return html.Div(
                         [

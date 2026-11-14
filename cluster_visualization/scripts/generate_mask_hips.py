@@ -64,12 +64,14 @@ def _find_aladin_jar(explicit_path=None):
 
 
 def _read_config(config_path):
-    cfg = configparser.ConfigParser(interpolation=configparser.BasicInterpolation())
+    # Same interpolation as the app (src/config.py): values use ${section:key}
+    cfg = configparser.ConfigParser(interpolation=configparser.ExtendedInterpolation())
     cfg.read(config_path)
 
     def _get(section, key):
         if cfg.has_option(section, key):
-            return cfg.get(section, key).strip() or None
+            value = cfg.get(section, key).strip()
+            return os.path.expandvars(os.path.expanduser(value)) or None
         return None
 
     fits_path = _get("paths", "corrected_mask_fits")

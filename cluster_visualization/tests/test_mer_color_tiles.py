@@ -260,6 +260,19 @@ class ColorHipsTest(unittest.TestCase):
             self.assertEqual(cmd[-2:], ["color=png", "order=12"])
             self.assertTrue(hips_out.is_dir())
 
+    def test_mask_config_paths_are_interpolated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ini = Path(tmp, "config.ini")
+            ini.write_text(
+                "[paths]\n"
+                f"effcovmask_dir = {tmp}/masks\n"
+                "corrected_mask_fits = ${paths:effcovmask_dir}/mask.fits\n"
+                "corrected_mask_hips = ${effcovmask_dir}/mask_hips\n"
+            )
+            fits_path, hips_out = gmh._read_config(ini)
+            self.assertEqual(fits_path, Path(tmp, "masks", "mask.fits"))
+            self.assertEqual(hips_out, Path(tmp, "masks", "mask_hips"))
+
     def test_mask_hipsgen_command_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
             fits_path = Path(tmp, "mask.fits")
