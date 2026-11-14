@@ -218,6 +218,20 @@ class ColorHipsTest(unittest.TestCase):
             )
             self.assertTrue((staging / f"{nisp}.png").is_symlink())
 
+    def test_rebuild_replaces_a_hips_but_not_another_folder(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hips = Path(tmp, "hips_rgb")
+            gch.check_output_dir(hips)  # missing: fine
+            hips.mkdir()
+            gch.check_output_dir(hips)  # empty: fine
+            Path(hips, "properties").touch()
+            gch.check_output_dir(hips)  # existing HiPS: replaced
+            other = Path(tmp, "data")
+            other.mkdir()
+            Path(other, "notes.txt").touch()
+            with self.assertRaises(SystemExit):
+                gch.check_output_dir(other)
+
     def test_hipsgen_command_with_directory_input(self):
         with tempfile.TemporaryDirectory() as tmp:
             staging = Path(tmp, ".rgb_input")

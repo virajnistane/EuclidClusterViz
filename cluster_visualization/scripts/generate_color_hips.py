@@ -27,7 +27,6 @@ from generate_mask_hips import (
     _find_aladin_jar,
     _fix_properties,
     _remove_fits_tiles,
-    _resolve_output_dir,
     _run_hipsgen,
 )
 from make_mer_color_tiles import output_stem
@@ -60,6 +59,15 @@ def stage_inputs(pairs, staging_dir):
         for f in (png, hhh):
             (staging_dir / f.name).symlink_to(f.resolve())
     return staging_dir
+
+
+def check_output_dir(hips_out):
+    """A rebuild replaces an existing HiPS; any other non-empty folder is refused."""
+    if not hips_out.exists() or not any(hips_out.iterdir()):
+        return
+    if not (hips_out / "properties").is_file():
+        sys.exit(f"Error: {hips_out} is not empty and is not a HiPS; choose another output.")
+    print(f"Existing HiPS at {hips_out} will be replaced once the new one is built.")
 
 
 def _output_from_config(config_path):
@@ -100,9 +108,10 @@ def main():
         sys.exit(f"Error: no {output_stem(args.preset, '')}*.png with .hhh in {args.input}")
 
     hips_out = _output_from_config(args.config) if args.config else Path(args.output)
-    hips_out = _resolve_output_dir(hips_out.resolve())
+    hips_out = hips_out.resolve()
     if not hips_out.parent.exists():
         sys.exit(f"Error: Output parent directory does not exist: {hips_out.parent}")
+    check_output_dir(hips_out)
     aladin_jar = _find_aladin_jar(args.aladin_jar)
 
     staging = stage_inputs(pairs, hips_out.parent / f".{hips_out.name}_input")
