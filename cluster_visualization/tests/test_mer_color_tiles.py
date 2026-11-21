@@ -273,6 +273,53 @@ class ColorHipsTest(unittest.TestCase):
             self.assertEqual(fits_path, Path(tmp, "masks", "mask.fits"))
             self.assertEqual(hips_out, Path(tmp, "masks", "mask_hips"))
 
+    def test_unfinished_hipsgen_output_keeps_existing_hips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            staging = Path(tmp, ".rgb_input")
+            staging.mkdir()
+            hips_out = Path(tmp, "rgb")
+            Path(hips_out, "Norder3").mkdir(parents=True)
+            Path(hips_out, "properties").write_text("old\n")
+            jar = Path(tmp, "Aladin.jar")
+            jar.touch()
+
+            def aborted_run(cmd, cwd):
+                Path(cwd, "rgb_tmp", "Norder12").mkdir(parents=True)  # no properties
+                return mock.Mock(returncode=0)
+
+            with mock.patch.object(gmh.subprocess, "run", side_effect=aborted_run):
+                with self.assertRaises(SystemExit):
+                    gmh._run_hipsgen(
+                        jar, staging, hips_out, out_name="rgb_tmp", required_file="properties"
+                    )
+            self.assertEqual(Path(hips_out, "properties").read_text(), "old\n")
+            self.assertFalse(Path(tmp, "rgb_tmp").exists())
+
+    def test_batches_cover_every_tile_once(self):
+        pairs = list(range(1545))
+        batches = [gch.select_batch(pairs, 200, b) for b in range(9)]
+        self.assertEqual(batches[0][1], 8)
+        self.assertEqual(sum((b for b, _ in batches), []), pairs)
+        self.assertEqual(batches[8][0], [])
+
+    def test_concat_command_and_hips_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hips_out = Path(tmp, "rgb")
+            batch = Path(tmp, "rgb_batch3")
+            self.assertIsNone(gch.hips_order(hips_out))
+            hips_out.mkdir()
+            Path(hips_out, "properties").write_text("hips_order           = 12\nhips_order_min = 0\n")
+            self.assertEqual(gch.hips_order(hips_out), 12)
+
+            jar = Path(tmp, "Aladin.jar")
+            jar.touch()
+            with mock.patch.object(gch.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+                gch.concat_hipsgen(jar, batch, hips_out, java_opts=["-Xmx4g"])
+            cmd = run.call_args[0][0]
+            self.assertEqual(cmd[:2], ["java", "-Xmx4g"])
+            self.assertEqual(cmd[-3:], ["in=rgb_batch3", "out=rgb", "CONCAT"])
+            self.assertEqual(run.call_args[1]["cwd"], Path(tmp))
+
     def test_mask_hipsgen_command_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
             fits_path = Path(tmp, "mask.fits")

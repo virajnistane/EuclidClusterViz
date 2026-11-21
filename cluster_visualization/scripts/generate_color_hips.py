@@ -10,6 +10,14 @@ Usage:
     python generate_color_hips.py --input color_tiles/ --preset nisp --config config.ini
     python generate_color_hips.py --input color_tiles/ --preset nisp --output hips_rgb/ --xmx 16g
 
+Large builds can be split into batches that each fit in a batch-system time limit:
+batch 0 builds a new HiPS; every later batch is built as its own HiPS at the same order
+and merged in with hipsgen CONCAT (APPEND is not used: it merges only after writing
+index.html, a step that fails while the CDS landing-page template is unavailable).
+hipsgen cannot resume an interrupted run, so a batch that was cut off is simply run again.
+    python generate_color_hips.py ... --batch-size 200 --batch 0
+    python generate_color_hips.py ... --batch-size 200 --batch 1
+
 The default hipsgen parameter is color=png (see java -jar Aladin.jar -hipsgen -man color);
 override it with --hipsgen-args if needed.
 
@@ -18,8 +26,11 @@ After generation, set [paths] color_hips = <output_dir> in your config.ini.
 
 import argparse
 import configparser
+import math
 import os
+import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -70,6 +81,37 @@ def check_output_dir(hips_out):
     print(f"Existing HiPS at {hips_out} will be replaced once the new one is built.")
 
 
+def select_batch(pairs, batch_size, batch):
+    """Tiles of one batch, and the number of batches."""
+    n_batches = math.ceil(len(pairs) / batch_size)
+    return pairs[batch * batch_size : (batch + 1) * batch_size], n_batches
+
+
+def hips_order(hips_out):
+    """hips_order from a HiPS properties file, or None."""
+    props = hips_out / "properties"
+    if not props.is_file():
+        return None
+    match = re.search(r"^hips_order\s*=\s*(\d+)", props.read_text(), re.MULTILINE)
+    return int(match.group(1)) if match else None
+
+
+def concat_hipsgen(aladin_jar, batch_hips, hips_out, java_opts=()):
+    """Merge a batch HiPS into the main one (hipsgen CONCAT; common pixels are averaged)."""
+    # Relative in=/out= paths from their common parent, as in _run_hipsgen
+    cmd = [
+        "java", *java_opts, "-jar", str(aladin_jar.resolve()),
+        "-hipsgen",
+        f"in={batch_hips.name}",
+        f"out={hips_out.name}",
+        "CONCAT",
+    ]
+    print(f"Running (cwd={hips_out.parent}): {' '.join(cmd)}")
+    result = subprocess.run(cmd, cwd=hips_out.parent)
+    if result.returncode != 0:
+        sys.exit(f"Error: hipsgen CONCAT failed (exit {result.returncode}).")
+
+
 def _output_from_config(config_path):
     cfg = configparser.ConfigParser(interpolation=configparser.ExtendedInterpolation())
     cfg.read(config_path)
@@ -94,6 +136,14 @@ def main():
     parser.add_argument("--order", type=int, help="HiPS order (12 is about 0.1 arcsec/px).")
     parser.add_argument("--xmx", default="8g", help="Java heap size, e.g. 16g.")
     parser.add_argument(
+        "--batch-size", type=int, help="Split the build into batches of this many tiles."
+    )
+    parser.add_argument(
+        "--batch",
+        type=int,
+        help="Batch to run (0-based, with --batch-size): 0 builds a new HiPS, later ones APPEND.",
+    )
+    parser.add_argument(
         "--hipsgen-args",
         nargs="*",
         default=list(DEFAULT_HIPSGEN_ARGS),
@@ -103,38 +153,66 @@ def main():
 
     if shutil.which("java") is None:
         sys.exit("Error: 'java' not found on PATH. Install Java to run hipsgen.")
+    if (args.batch is None) != (args.batch_size is None):
+        sys.exit("Error: use --batch and --batch-size together.")
     pairs = select_inputs(args.input, args.preset)
     if not pairs:
         sys.exit(f"Error: no {output_stem(args.preset, '')}*.png with .hhh in {args.input}")
+    batch_label = ""
+    if args.batch is not None:
+        pairs, n_batches = select_batch(pairs, args.batch_size, args.batch)
+        if not pairs:
+            print(f"Batch {args.batch} is past the last batch ({n_batches - 1}); nothing to do.")
+            return
+        batch_label = f", batch {args.batch} of 0..{n_batches - 1}"
+    appending = bool(args.batch)
 
     hips_out = _output_from_config(args.config) if args.config else Path(args.output)
     hips_out = hips_out.resolve()
     if not hips_out.parent.exists():
         sys.exit(f"Error: Output parent directory does not exist: {hips_out.parent}")
-    check_output_dir(hips_out)
+    order = args.order
+    if appending:
+        main_order = hips_order(hips_out)
+        if main_order is None:
+            sys.exit(f"Error: no finished HiPS at {hips_out}; run --batch 0 first.")
+        if order is not None and order != main_order:
+            sys.exit(f"Error: --order {order} differs from the HiPS order {main_order}.")
+        order = main_order  # CONCAT needs the same order
+    else:
+        check_output_dir(hips_out)
     aladin_jar = _find_aladin_jar(args.aladin_jar)
 
     staging = stage_inputs(pairs, hips_out.parent / f".{hips_out.name}_input")
     extra = list(args.hipsgen_args)
-    if args.order is not None:
-        extra.append(f"order={args.order}")
+    if order is not None:
+        extra.append(f"order={order}")
+    # Headless: batch nodes have no display, and writing PNG tiles uses AWT
+    java_opts = ["-Djava.awt.headless=true", f"-Xmx{args.xmx}"]
 
-    print(f"Inputs     : {len(pairs)} tile(s), preset {args.preset}")
-    print(f"HiPS output: {hips_out}")
+    print(f"Inputs     : {len(pairs)} tile(s), preset {args.preset}{batch_label}")
+    print(f"HiPS output: {hips_out}{' (batch merged in with CONCAT)' if appending else ''}")
     print(f"Aladin.jar : {aladin_jar}")
     print()
 
+    # A later batch is built next to the main HiPS, then merged into it
+    build_dir = hips_out.parent / f"{hips_out.name}_batch{args.batch}" if appending else hips_out
     try:
         _run_hipsgen(
             aladin_jar,
             staging,
-            hips_out,
+            build_dir,
             extra_args=extra,
-            out_name=f"{hips_out.name}_tmp",
-            java_opts=[f"-Xmx{args.xmx}"],
+            out_name=f"{build_dir.name}_tmp",
+            java_opts=java_opts,
+            required_file="properties",
         )
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+    if appending:
+        _remove_fits_tiles(build_dir)
+        concat_hipsgen(aladin_jar, build_dir, hips_out, java_opts=java_opts)
+        shutil.rmtree(build_dir)
     _remove_fits_tiles(hips_out)
     _fix_properties(hips_out)
 

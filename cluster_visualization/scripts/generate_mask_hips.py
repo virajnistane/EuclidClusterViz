@@ -106,7 +106,9 @@ def _validate(fits_path, hips_out):
         sys.exit("Error: 'java' not found on PATH. Install Java to run hipsgen.")
 
 
-def _run_hipsgen(aladin_jar, fits_path, hips_out, extra_args=(), out_name=None, java_opts=()):
+def _run_hipsgen(
+    aladin_jar, fits_path, hips_out, extra_args=(), out_name=None, java_opts=(), required_file=None
+):
     """Run hipsgen from FITS parent using relative paths (mirrors create.sh), then move output.
 
     hipsgen requires a relative out= path in its CWD to work correctly. We use a temp sibling
@@ -115,6 +117,8 @@ def _run_hipsgen(aladin_jar, fits_path, hips_out, extra_args=(), out_name=None, 
 
     fits_path may also be a directory of input images; pass out_name then, since its stem
     is the directory itself. extra_args are appended hipsgen key=value parameters.
+    With required_file, the output must contain that file (e.g. "properties", written only
+    when hipsgen finishes); otherwise it is discarded and an existing hips_out is kept.
     """
     stem = out_name or fits_path.stem
     tmp_out = fits_path.parent / stem
@@ -141,6 +145,11 @@ def _run_hipsgen(aladin_jar, fits_path, hips_out, extra_args=(), out_name=None, 
 
         if not tmp_out.exists():
             sys.exit("Error: hipsgen produced no output directory.")
+        if required_file and not (tmp_out / required_file).exists():
+            sys.exit(
+                f"Error: hipsgen output has no {required_file}; it did not finish "
+                f"(see the hipsgen messages above). {hips_out} was left unchanged."
+            )
 
         if tmp_out.resolve() != hips_out.resolve():
             if hips_out.exists():

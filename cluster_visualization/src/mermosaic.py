@@ -107,6 +107,11 @@ class MOSAICHandler:
         # Mosaic provider and ESA discovery settings
         self.default_mosaic_provider = "local_fits"
         self.color_tiles_dir = getattr(self.config, "color_tiles_path", None)
+        if self.color_tiles_dir:
+            if self.has_color_tiles():
+                logger.info(f"Colour mosaic tiles (local_color provider) from {self.color_tiles_dir}")
+            else:
+                logger.warning(f"color_tiles directory not found: {self.color_tiles_dir}")
         if hasattr(self.config, "get_mosaic_provider_default"):
             self.default_mosaic_provider = self.config.get_mosaic_provider_default()
 
