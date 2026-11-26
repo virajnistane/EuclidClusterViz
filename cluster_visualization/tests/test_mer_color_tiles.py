@@ -18,6 +18,7 @@ sys.path.insert(
 import generate_color_hips as gch  # noqa: E402
 import generate_mask_hips as gmh  # noqa: E402
 import make_mer_color_tiles as mct  # noqa: E402
+import split_color_tiles as sct  # noqa: E402
 
 TILE = 102023979
 
@@ -195,6 +196,67 @@ class ProcessTileTest(unittest.TestCase):
             before = stem.with_suffix(".png").stat().st_mtime_ns
             mct.process_tile(str(mosaic_dir), TILE, ["nisp"], out_dir)
             self.assertEqual(stem.with_suffix(".png").stat().st_mtime_ns, before)
+
+
+class SplitTilesTest(unittest.TestCase):
+    def test_piece_bounds_cover_axis_with_overlap(self):
+        bounds = sct.piece_bounds(19200, 5, 2)
+        self.assertEqual(bounds[0], (0, 3842))
+        self.assertEqual(bounds[-1], (15360, 19200))
+        for (_, stop), (start, _) in zip(bounds, bounds[1:]):
+            self.assertEqual(stop - start, 2)
+
+    def test_pieces_keep_wcs_and_pixels(self):
+        n = 200
+        rng = np.random.default_rng(3)
+        rgba = rng.integers(0, 256, (n, n, 4), dtype=np.uint8)  # north-up, as written
+        rgba[..., 3] = 255
+        rgba[:60, :60] = 0  # top-left corner (north-east) without data: piece skipped
+        header = mct.compact_header(_header(n), (n, n))
+        full_wcs = WCS(header)
+        with tempfile.TemporaryDirectory() as tmp:
+            png = Path(tmp, mct.output_stem("nisp", TILE) + ".png")
+            mct.write_png(rgba, header, png)
+            out = Path(tmp, "pieces")
+            out.mkdir()
+            self.assertEqual(sct.split_tile(png, out, n_pieces=4, overlap=2), 15)
+            self.assertEqual(sct.split_tile(png, out, n_pieces=4, overlap=2), 0)  # done
+
+            rebuilt = np.zeros_like(rgba)
+            rows = sct.piece_bounds(n, 4, 2)
+            cols = sct.piece_bounds(n, 4, 2)
+            for i, r in enumerate(rows):
+                for j, c in enumerate(cols):
+                    stem = out / f"{png.stem}_P{i:02d}{j:02d}"
+                    if not stem.with_suffix(".png").exists():
+                        self.assertEqual((i, j), (0, 0))
+                        continue
+                    piece = np.asarray(Image.open(stem.with_suffix(".png")))
+                    rebuilt[r[0] : r[1], c[0] : c[1]] = piece
+                    hhh = fits.Header.fromstring(stem.with_suffix(".hhh").read_text(), sep="\n")
+                    self.assertEqual((hhh["NAXIS2"], hhh["NAXIS1"]), piece.shape[:2])
+                    # Piece pixel (x, y) in FITS orientation is full-tile pixel
+                    # (x + c0, y + n - r1); both must give the same sky position
+                    for x, y in ((0, 0), (piece.shape[1] - 1, piece.shape[0] - 1), (7, 11)):
+                        np.testing.assert_allclose(
+                            _world(WCS(hhh), x, y),
+                            _world(full_wcs, x + c[0], y + n - r[1]),
+                            atol=1e-10,
+                        )
+            np.testing.assert_array_equal(rebuilt[60:], rgba[60:])
+
+    def test_tile_selection_skips_lowres_and_other_tiles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            nisp = mct.output_stem("nisp", TILE)
+            for name in (f"{nisp}.png", f"{nisp}_lowres.png", f"{nisp}_P0000.png",
+                         mct.output_stem("nisp", 102000001) + ".png",
+                         mct.output_stem("hjvis", TILE) + ".png"):
+                Path(tmp, name).touch()
+            self.assertEqual(
+                [p.name for p in sct.tile_pngs(tmp, "nisp")],
+                [mct.output_stem("nisp", 102000001) + ".png", f"{nisp}.png"],
+            )
+            self.assertEqual([p.name for p in sct.tile_pngs(tmp, "nisp", {TILE})], [f"{nisp}.png"])
 
 
 class ColorHipsTest(unittest.TestCase):
