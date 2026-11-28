@@ -275,9 +275,8 @@ class ColorHipsTest(unittest.TestCase):
             self.assertEqual([p.name for p, _ in pairs], [f"{nisp}.png"])
 
             staging = gch.stage_inputs(pairs, Path(tmp, "stage"))
-            self.assertEqual(
-                sorted(f.name for f in staging.iterdir()), [f"{nisp}.hhh", f"{nisp}.png"]
-            )
+            # Only the PNG: hipsgen would index a staged .hhh as a duplicate image
+            self.assertEqual(sorted(f.name for f in staging.iterdir()), [f"{nisp}.png"])
             self.assertTrue((staging / f"{nisp}.png").is_symlink())
 
     def test_rebuild_replaces_a_hips_but_not_another_folder(self):

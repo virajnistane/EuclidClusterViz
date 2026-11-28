@@ -2,9 +2,11 @@
 """
 Build one colour HiPS for Aladin from the per-tile PNGs of make_mer_color_tiles.py.
 
-Only the full-resolution PNGs of one preset (with their .hhh WCS sidecars) are linked
-into a staging directory, so hipsgen does not pick up the low-res copies or the other
-presets. hipsgen then mosaics all tiles into a single PNG-tile HiPS.
+Only the full-resolution PNGs of one preset are linked into a staging directory, so
+hipsgen does not pick up the low-res copies or the other presets. hipsgen reads each
+WCS from the PNG's FITS_HEADER text chunk; the .hhh sidecars are not staged, since
+hipsgen would index each one as a duplicate of its image. hipsgen then mosaics all
+tiles into a single PNG-tile HiPS.
 
 Usage:
     python generate_color_hips.py --input color_tiles/ --preset nisp --config config.ini
@@ -62,13 +64,16 @@ def select_inputs(input_dir, preset):
 
 
 def stage_inputs(pairs, staging_dir):
-    """Symlink the selected images and headers into a fresh staging directory."""
+    """Symlink the selected images (not their headers) into a fresh staging directory.
+
+    hipsgen reads the WCS from the FITS_HEADER text chunk of each PNG. A .hhh next to
+    it would be indexed as a second copy of the same image, doubling the work.
+    """
     if staging_dir.exists():
         shutil.rmtree(staging_dir)
     staging_dir.mkdir(parents=True)
-    for png, hhh in pairs:
-        for f in (png, hhh):
-            (staging_dir / f.name).symlink_to(f.resolve())
+    for png, _ in pairs:
+        (staging_dir / png.name).symlink_to(png.resolve())
     return staging_dir
 
 
