@@ -23,6 +23,25 @@ import split_color_tiles as sct  # noqa: E402
 TILE = 102023979
 
 
+class FakePopen:
+    """Stands in for subprocess.Popen: records the command, yields canned stdout lines."""
+
+    def __init__(self, lines, returncode=0):
+        self.lines, self.returncode = lines, returncode
+        self.cmd = self.kwargs = None
+
+    def __call__(self, cmd, **kwargs):
+        self.cmd, self.kwargs = cmd, kwargs
+        self.stdout = iter(self.lines)
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 def _header(n=200):
     h = fits.Header()
     h["NAXIS"] = 2
@@ -374,12 +393,45 @@ class ColorHipsTest(unittest.TestCase):
 
             jar = Path(tmp, "Aladin.jar")
             jar.touch()
-            with mock.patch.object(gch.subprocess, "run", return_value=mock.Mock(returncode=0)) as run:
+            popen = FakePopen(["RUN   : === CONCAT ===\n", "DONE  : CONCAT done (in 1m)\n"])
+            with mock.patch.object(gch.subprocess, "Popen", popen):
                 gch.concat_hipsgen(jar, batch, hips_out, java_opts=["-Xmx4g"])
-            cmd = run.call_args[0][0]
-            self.assertEqual(cmd[:2], ["java", "-Xmx4g"])
-            self.assertEqual(cmd[-3:], ["in=rgb_batch3", "out=rgb", "CONCAT"])
-            self.assertEqual(run.call_args[1]["cwd"], Path(tmp))
+            self.assertEqual(popen.cmd[:2], ["java", "-Xmx4g"])
+            self.assertEqual(popen.cmd[-3:], ["in=rgb_batch3", "out=rgb", "CONCAT"])
+            self.assertEqual(popen.kwargs["cwd"], Path(tmp))
+
+    def test_concat_abort_is_an_error_despite_exit_0(self):
+        # hipsgen exits 0 when CONCAT aborts (e.g. on a missing Moc.fits)
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = Path(tmp, "Aladin.jar")
+            jar.touch()
+            popen = FakePopen(["ABORT : CONCAT abort (after 5h 20m)\n"])
+            with mock.patch.object(gch.subprocess, "Popen", popen), self.assertRaises(SystemExit):
+                gch.concat_hipsgen(jar, Path(tmp, "rgb_batch1"), Path(tmp, "rgb"))
+
+    def test_missing_moc_is_rebuilt_and_kept_by_fits_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hips_out = Path(tmp, "rgb")
+            Path(hips_out, "HpxFinder").mkdir(parents=True)
+            jar = Path(tmp, "Aladin.jar")
+            jar.touch()
+            popen = FakePopen(["DONE  : MOC done (in 22ms)\n"])
+            with mock.patch.object(gch.subprocess, "Popen", popen):
+                gch.ensure_moc(jar, hips_out)
+            self.assertEqual(popen.cmd[-2:], ["out=rgb", "MOC"])
+
+            # With a MOC present, nothing is run; FITS cleanup keeps both MOCs
+            for name in ("Moc.fits", "HpxFinder/Moc.fits", "Allsky.fits"):
+                Path(hips_out, name).touch()
+            popen.cmd = None
+            with mock.patch.object(gch.subprocess, "Popen", popen):
+                gch.ensure_moc(jar, hips_out)
+            self.assertIsNone(popen.cmd)
+            gmh._remove_fits_tiles(hips_out)
+            self.assertEqual(
+                sorted(str(f.relative_to(hips_out)) for f in hips_out.rglob("*.fits")),
+                ["HpxFinder/Moc.fits", "Moc.fits"],
+            )
 
     def test_mask_hipsgen_command_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:

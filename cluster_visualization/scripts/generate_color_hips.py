@@ -101,20 +101,37 @@ def hips_order(hips_out):
     return int(match.group(1)) if match else None
 
 
+def _run_hipsgen_action(aladin_jar, cwd, params, action, java_opts=()):
+    """Run one hipsgen action, echoing its output; exit unless hipsgen reports it done.
+
+    hipsgen exits 0 even when an action aborts, so success is read from its
+    "DONE  : <ACTION> done" line.
+    """
+    cmd = ["java", *java_opts, "-jar", str(aladin_jar.resolve()), "-hipsgen", *params, action]
+    print(f"Running (cwd={cwd}): {' '.join(cmd)}", flush=True)
+    done = f"{action} done"
+    finished = False
+    with subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, text=True) as proc:
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+            finished = finished or (line.startswith("DONE") and done in line)
+    if proc.returncode != 0 or not finished:
+        sys.exit(f"Error: hipsgen {action} did not finish (exit {proc.returncode}); see the log.")
+
+
+def ensure_moc(aladin_jar, hips_out, java_opts=()):
+    """Rebuild the HiPS coverage map (Moc.fits) from its tiles if it is missing."""
+    if (hips_out / "Moc.fits").is_file():
+        return
+    print(f"No Moc.fits in {hips_out}; rebuilding it from the tiles.")
+    _run_hipsgen_action(aladin_jar, hips_out.parent, [f"out={hips_out.name}"], "MOC", java_opts)
+
+
 def concat_hipsgen(aladin_jar, batch_hips, hips_out, java_opts=()):
-    """Merge a batch HiPS into the main one (hipsgen CONCAT; common pixels are averaged)."""
+    """Merge a batch HiPS into the main one (hipsgen CONCAT; new pixels overwrite old)."""
     # Relative in=/out= paths from their common parent, as in _run_hipsgen
-    cmd = [
-        "java", *java_opts, "-jar", str(aladin_jar.resolve()),
-        "-hipsgen",
-        f"in={batch_hips.name}",
-        f"out={hips_out.name}",
-        "CONCAT",
-    ]
-    print(f"Running (cwd={hips_out.parent}): {' '.join(cmd)}")
-    result = subprocess.run(cmd, cwd=hips_out.parent)
-    if result.returncode != 0:
-        sys.exit(f"Error: hipsgen CONCAT failed (exit {result.returncode}).")
+    params = [f"in={batch_hips.name}", f"out={hips_out.name}"]
+    _run_hipsgen_action(aladin_jar, hips_out.parent, params, "CONCAT", java_opts)
 
 
 def _output_from_config(config_path):
@@ -216,6 +233,9 @@ def main():
         shutil.rmtree(staging, ignore_errors=True)
     if appending:
         _remove_fits_tiles(build_dir)
+        # CONCAT fails at its last step without the main HiPS's MOC
+        ensure_moc(aladin_jar, hips_out, java_opts=java_opts)
+        # Exits on failure, keeping the batch HiPS
         concat_hipsgen(aladin_jar, build_dir, hips_out, java_opts=java_opts)
         shutil.rmtree(build_dir)
     _remove_fits_tiles(hips_out)

@@ -164,7 +164,8 @@ def _run_hipsgen(
 
 
 def _remove_fits_tiles(hips_out):
-    fits_tiles = list(hips_out.rglob("*.fits"))
+    # Keep the coverage maps (Moc.fits, HpxFinder/Moc.fits): hipsgen CONCAT needs them
+    fits_tiles = [f for f in hips_out.rglob("*.fits") if f.name != "Moc.fits"]
     print(f"Removing {len(fits_tiles)} FITS tile(s)...")
     for f in fits_tiles:
         f.unlink()
