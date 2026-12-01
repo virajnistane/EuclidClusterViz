@@ -237,8 +237,12 @@ def main():
         ensure_moc(aladin_jar, hips_out, java_opts=java_opts)
         # Exits on failure, keeping the batch HiPS
         concat_hipsgen(aladin_jar, build_dir, hips_out, java_opts=java_opts)
+        print(f"Removing the merged batch HiPS {build_dir}...", flush=True)
         shutil.rmtree(build_dir)
-    _remove_fits_tiles(hips_out)
+    else:
+        # Only a new build has FITS tiles to drop; batches merge in PNG tiles only, and
+        # walking the growing main HiPS on a shared filesystem takes long
+        _remove_fits_tiles(hips_out)
     _fix_properties(hips_out)
 
     print()
