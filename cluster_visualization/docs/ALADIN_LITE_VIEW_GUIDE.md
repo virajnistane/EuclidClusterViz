@@ -76,19 +76,20 @@ The survey value is also included in the overlay JSON pushed to `aladin-overlay-
 
 ## Local Euclid MER colour HiPS
 
-The public Euclid HiPS cover Q1 only. For DR1/IDR tiles, build a colour HiPS from the local MER mosaics (`[paths] mosaic_dir`) in two steps, on the cluster:
+The public Euclid HiPS cover Q1 only. For DR1/IDR tiles, build a colour HiPS from the local MER mosaics (`[paths] mosaic_dir`) on the cluster. [COLOR_HIPS_PIPELINE.md](COLOR_HIPS_PIPELINE.md) describes every step, the Slurm batching, timings and how to read the hipsgen logs. In short:
 
 ```bash
 cd cluster_visualization/scripts
 
-# 1. One colour PNG per MER tile (Lupton asinh with fixed cuts, so tiles match).
-#    ~10 GB memory per tile; run as an array job over tiles.
-python make_mer_color_tiles.py --config ../../config.ini --tiles 102023979 --preset nisp --out /path/color_tiles
-python make_mer_color_tiles.py --config ../../config.ini --all --preset nisp vis-lum hjvis --out /path/color_tiles
+# 1. One colour PNG per MER tile (Lupton asinh with fixed cuts, so tiles match). ~10 GB memory per tile.
+python make_mer_color_tiles.py --config ../../config.ini --all --preset nisp --out /path/color_tiles
 
-# 2. One HiPS from all full-resolution PNGs of a preset (needs java and Aladin.jar).
-python generate_color_hips.py --input /path/color_tiles --preset nisp --output /path/hips_rgb --xmx 16g
-# runs: java -Xmx16g -jar Aladin.jar -hipsgen in=... out=... id=... color=png
+# 2. Cut each tile into 5x5 pieces, which hipsgen decodes much faster than whole tiles.
+python split_color_tiles.py --input /path/color_tiles --out /path/color_tiles_pieces --preset nisp --all --workers 8
+
+# 3. One HiPS from the pieces (needs java and Aladin.jar). For DR1, run in batches, one job each:
+python generate_color_hips.py --input /path/color_tiles_pieces --preset nisp --output /path/hips_rgb \
+    --xmx 16g --batch-size 5000 --batch 0     # then --batch 1, 2, ...
 ```
 
 Then set `color_hips = /path/hips_rgb` in `[paths]` and restart the app: "Euclid MER colour (local)" appears in the survey dropdown and is selected by default and the tiles are served from `/hips/rgb/`.
@@ -104,7 +105,7 @@ Notes:
 - Colours use `astropy.visualization.make_lupton_rgb` with fixed parameters (`stretch=10, Q=6, minimum=-1`, weights 1/1/1.5, saturation ×1.3, taken from M. Kluge's cluster-inspector cutouts). There are no per-tile percentiles, so adjacent tiles have the same brightness and colour and the HiPS has no seams.
 - VIS is in ADU/s and NIR in e⁻/s; VIS is rescaled to NIR-H units from the `MAGZERO` keywords, or with `--vis-scale` when they are missing.
 - Pixels with no data in any band are transparent, so the layer can sit over another survey.
-- Each PNG carries its WCS: a `FITS_HEADER` text chunk (read with `make_mer_color_tiles.read_png_header`) and AVM tags when `pyavm` is installed. The `.hhh` file next to it is the same header in the form hipsgen reads.
+- Each PNG carries its WCS: a `FITS_HEADER` text chunk (read with `make_mer_color_tiles.read_png_header`) and AVM tags when `pyavm` is installed. hipsgen reads the WCS from that chunk. The `.hhh` file next to it holds the same header; it is not given to hipsgen, which would index it as a second copy of the image.
 - `*_lowres.png` (10× smaller, own WCS) is written for the standard view.
 
 ### Colour tiles in the standard view

@@ -1027,6 +1027,7 @@ Detailed guides for specific features are available in the `docs/` directory:
 | Guide | Topic |
 |-------|-------|
 | [`ALADIN_LITE_VIEW_GUIDE.md`](ALADIN_LITE_VIEW_GUIDE.md) | Aladin Lite v3 setup, cluster overlays, and click-bridge walkthrough |
+| [`COLOR_HIPS_PIPELINE.md`](COLOR_HIPS_PIPELINE.md) | Building the local Euclid MER colour HiPS: colour tiles, pieces, Slurm batches, hipsgen logs |
 | [`VIEW_MODE_SWITCHING_GUIDE.md`](VIEW_MODE_SWITCHING_GUIDE.md) | Standard, Globe and Aladin view modes; globe ↔ map handoff |
 | [`MOSAIC_RENDERING_UPGRADE.md`](MOSAIC_RENDERING_UPGRADE.md) | Mosaic rendering pipeline, RA/Dec resampling and `local_fits` default source |
 | [`VIEWPORT_OPTIMIZATION.md`](VIEWPORT_OPTIMIZATION.md) | Cluster culling, density map, CATRED clipping |
