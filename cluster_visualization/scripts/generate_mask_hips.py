@@ -88,7 +88,11 @@ def _read_config(config_path):
 
 
 def _resolve_output_dir(hips_out):
-    """Return hips_out unchanged if empty/non-existent, else hips_out/hipsgen_output."""
+    """Where to write the HiPS: hips_out itself if it is empty, missing or an earlier HiPS
+    (replaced once the new one is built), else hips_out/hipsgen_output."""
+    if (hips_out / "properties").is_file():
+        print(f"Existing HiPS at {hips_out} will be replaced once the new one is built.")
+        return hips_out
     if hips_out.exists() and any(hips_out.iterdir()):
         actual = hips_out / "hipsgen_output"
         print(f"Output dir is not empty — writing to: {actual}")
@@ -163,6 +167,33 @@ def _run_hipsgen(
             shutil.rmtree(tmp_out)
 
 
+def _png_tiles(hips_out):
+    """The PNG tiles of a HiPS (Norder*/Dir*/Npix*.png)."""
+    return list(hips_out.glob("Norder*/Dir*/Npix*.png"))
+
+
+def _ensure_png_tiles(aladin_jar, hips_out, java_opts=()):
+    """Build the PNG tiles from the FITS tiles when hipsgen stopped before its PNG step.
+
+    hipsgen aborts right after the FITS tiles when it cannot write index.html (the CDS
+    landing-page template is unavailable), so its PNG step never runs. Removing the FITS
+    tiles then would leave a HiPS with no tiles, which Aladin shows as nothing.
+    """
+    if _png_tiles(hips_out):
+        return
+    if not any(hips_out.glob("Norder*/Dir*/Npix*.fits")):
+        sys.exit(f"Error: hipsgen wrote no tiles in {hips_out}; see the hipsgen messages above.")
+    print("hipsgen stopped before its PNG step; building the PNG tiles from the FITS tiles.")
+    cmd = [
+        "java", *java_opts, "-jar", str(aladin_jar.resolve()),
+        "-hipsgen", f"out={hips_out.name}", "PNG",
+    ]
+    print(f"Running (cwd={hips_out.parent}): {' '.join(cmd)}")
+    subprocess.run(cmd, cwd=hips_out.parent)
+    if not _png_tiles(hips_out):
+        sys.exit(f"Error: hipsgen PNG made no PNG tiles in {hips_out}; its FITS tiles are kept.")
+
+
 def _remove_fits_tiles(hips_out):
     # Keep the coverage maps (Moc.fits, HpxFinder/Moc.fits): hipsgen CONCAT needs them
     fits_tiles = [f for f in hips_out.rglob("*.fits") if f.name != "Moc.fits"]
@@ -234,6 +265,7 @@ def main():
     print()
 
     _run_hipsgen(aladin_jar, fits_path, hips_out)
+    _ensure_png_tiles(aladin_jar, hips_out)
     _remove_fits_tiles(hips_out)
     _fix_properties(hips_out)
     _invert_pngs(hips_out)

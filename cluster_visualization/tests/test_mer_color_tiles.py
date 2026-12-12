@@ -433,6 +433,60 @@ class ColorHipsTest(unittest.TestCase):
                 ["HpxFinder/Moc.fits", "Moc.fits"],
             )
 
+    def test_mask_png_tiles_built_when_hipsgen_stopped_early(self):
+        # hipsgen aborts at index.html after the FITS tiles, so its PNG step never runs
+        with tempfile.TemporaryDirectory() as tmp:
+            hips_out = Path(tmp, "mask_hips")
+            tile_dir = Path(hips_out, "Norder3", "Dir0")
+            tile_dir.mkdir(parents=True)
+            Path(tile_dir, "Npix12.fits").touch()
+            jar = Path(tmp, "Aladin.jar")
+            jar.touch()
+
+            def png_step(cmd, cwd):
+                Path(tile_dir, "Npix12.png").touch()
+                return mock.Mock(returncode=0)
+
+            with mock.patch.object(gmh.subprocess, "run", side_effect=png_step) as run:
+                gmh._ensure_png_tiles(jar, hips_out)
+                self.assertEqual(run.call_args[0][0][-2:], ["out=mask_hips", "PNG"])
+                self.assertEqual(run.call_args[1]["cwd"], Path(tmp))
+                # PNG tiles present: nothing to do
+                run.reset_mock()
+                gmh._ensure_png_tiles(jar, hips_out)
+                run.assert_not_called()
+
+    def test_mask_without_png_tiles_keeps_fits_and_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hips_out = Path(tmp, "mask_hips")
+            tile_dir = Path(hips_out, "Norder3", "Dir0")
+            tile_dir.mkdir(parents=True)
+            Path(tile_dir, "Npix12.fits").touch()
+            jar = Path(tmp, "Aladin.jar")
+            jar.touch()
+            failed = mock.Mock(return_value=mock.Mock(returncode=0))
+            with mock.patch.object(gmh.subprocess, "run", failed), self.assertRaises(SystemExit):
+                gmh._ensure_png_tiles(jar, hips_out)
+            self.assertTrue(Path(tile_dir, "Npix12.fits").exists())
+
+            # Nothing at all: no hipsgen PNG run, still an error
+            Path(tile_dir, "Npix12.fits").unlink()
+            failed.reset_mock()
+            with mock.patch.object(gmh.subprocess, "run", failed), self.assertRaises(SystemExit):
+                gmh._ensure_png_tiles(jar, hips_out)
+            failed.assert_not_called()
+
+    def test_mask_rebuild_replaces_existing_hips(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hips_out = Path(tmp, "mask_hips")
+            Path(hips_out, "Norder5").mkdir(parents=True)
+            Path(hips_out, "properties").write_text("hips_order = 5\n")
+            self.assertEqual(gmh._resolve_output_dir(hips_out), hips_out)
+            other = Path(tmp, "other")
+            other.mkdir()
+            Path(other, "notes.txt").touch()
+            self.assertEqual(gmh._resolve_output_dir(other), other / "hipsgen_output")
+
     def test_mask_hipsgen_command_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
             fits_path = Path(tmp, "mask.fits")
