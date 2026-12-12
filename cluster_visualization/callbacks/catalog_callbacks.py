@@ -698,13 +698,17 @@ class CatalogCallbacks:
 
         @self.app.callback(
             Output("catalog-window-store", "data"),
-            Input("cluster-plot", "relayoutData"),
+            # The map's zoom once the wheel has settled (see map-settled-relayout)
+            Input("map-settled-relayout", "data"),
             State(ALL_SHOW, "value"),
             State(ALL_SHOW, "id"),
+            State("view-mode-store", "data"),
             prevent_initial_call=True,
         )
-        def window_catalogs(relayout, values, ids):
+        def window_catalogs(relayout, values, ids, view_mode=None):
             if not relayout or not any(str(k).startswith(("xaxis", "yaxis")) for k in relayout):
+                raise PreventUpdate
+            if view_mode == "globe":  # the map is hidden; the globe -> map handoff re-zooms it
                 raise PreventUpdate
             viewport = current_viewport(relayout)  # None after a reset: the whole sky, thinned
             traces = []

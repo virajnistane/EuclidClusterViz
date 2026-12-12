@@ -342,9 +342,12 @@ class UICallbacks:
         """
 
         viewport_relayout_js = (
-            "function(relayout, store, count, rendered, traceIndex) {\n"
+            "function(relayout, store, count, rendered, traceIndex, viewMode) {\n"
             "    var NO = window.dash_clientside.no_update;\n"
             "    if (!relayout) { return [NO, NO, NO, NO]; }\n"
+            # The zoom-out that hands the map over to the globe settles after the switch:
+            # nobody sees the map then, and the globe -> map handoff asks for its own area
+            "    if (viewMode === 'globe') { return [NO, NO, NO, NO]; }\n"
             + viewport_helpers
             + """
             var autorange = !!(relayout['xaxis.autorange'] || relayout['yaxis.autorange']);
@@ -481,6 +484,93 @@ class UICallbacks:
         """
         )
 
+        # Wheel zoom emits a relayout at every ~50 ms pause between wheel ticks. A figure
+        # update (viewport patch, catalog windowing) landing between ticks makes Plotly drop
+        # the ticks not yet committed and then reapply them: the zoom jumps back and forth.
+        # So the axis changes are passed on (to map-settled-relayout) only once the map has
+        # been still for MAP_SETTLE_MS, as the globe tracker does.
+        # The same callback installs the map's wheel zoom (in place of Plotly's scrollZoom),
+        # which also keeps the wheel from scrolling the page anywhere over the graph.
+        self.app.clientside_callback(
+            """
+            function(relayout) {
+                var dc = window.dash_clientside;
+                var MAP_SETTLE_MS = 300;
+                var host = document.getElementById('cluster-plot');
+                if (host && !host._cvWheelZoom) {
+                    host._cvWheelZoom = true;
+                    // Our own wheel zoom (Plotly's scrollZoom is off for this graph: it ran
+                    // several wheel handlers at once, each re-sending its own stale copy of the
+                    // ranges, so RA and Dec drifted apart and flickered after the wheel stopped).
+                    // Both axes always scale by the same factor around the cursor, so the
+                    // aspect ratio (fixed or free) is kept. Zoom steps are accumulated and
+                    // applied as one relayout at a time, never more than one in flight.
+                    var WZ = {factor: 1, fx: 0.5, fy: 0.5, busy: false, frame: 0, base: null, lastApply: 0};
+                    var wzPlot = function() { return host.querySelector('.js-plotly-plot'); };
+                    var wzApply = function() {
+                        WZ.frame = 0;
+                        if (WZ.busy || WZ.factor === 1) { return; }
+                        var gd = wzPlot(), fl = gd && gd._fullLayout;
+                        if (!fl || !fl.xaxis || !fl.yaxis || !fl.xaxis.range || !fl.yaxis.range) { WZ.factor = 1; return; }
+                        // Chain on the ranges we last set while zooming, so steps applied in quick
+                        // succession compound even before Plotly has redrawn; after a pause
+                        // (box zoom, reset, pan) start again from what is on screen
+                        var fresh = !WZ.base || (Date.now() - WZ.lastApply) > 500;
+                        var xr = fresh ? fl.xaxis.range.map(Number) : WZ.base.x;
+                        var yr = fresh ? fl.yaxis.range.map(Number) : WZ.base.y;
+                        var f = WZ.factor;
+                        WZ.factor = 1;
+                        var cx = xr[0] + (xr[1] - xr[0]) * WZ.fx, cy = yr[0] + (yr[1] - yr[0]) * WZ.fy;
+                        var nx = [cx + (xr[0] - cx) * f, cx + (xr[1] - cx) * f];
+                        var ny = [cy + (yr[0] - cy) * f, cy + (yr[1] - cy) * f];
+                        WZ.base = {x: nx, y: ny};
+                        WZ.lastApply = Date.now();
+                        WZ.busy = true;
+                        var upd = {'xaxis.range[0]': nx[0], 'xaxis.range[1]': nx[1],
+                                   'yaxis.range[0]': ny[0], 'yaxis.range[1]': ny[1]};
+                        // _guiRelayout records the change as a user edit, so uirevision keeps
+                        // it when a figure update (viewport patch) lands afterwards
+                        var P = window.Plotly, done = function() {
+                            WZ.busy = false;
+                            if (WZ.factor !== 1 && !WZ.frame) { WZ.frame = requestAnimationFrame(wzApply); }
+                        };
+                        var p;
+                        try { p = (P._guiRelayout || P.relayout)(gd, upd); } catch (err) { p = null; }
+                        if (p && p.then) { p.then(done, done); } else { done(); }
+                    };
+                    host.addEventListener('wheel', function(e) {
+                        e.preventDefault();  // never scroll the page (or browser-zoom on pinch) over the map
+                        var gd = wzPlot(), drag = gd && gd.querySelector('.nsewdrag');
+                        if (!drag) { return; }
+                        var dy = e.deltaY, dx = e.deltaX;
+                        if (!e.ctrlKey && Math.abs(dx) > Math.abs(dy)) { return; }  // sideways swipe: ignore
+                        if (e.deltaMode === 1) { dy *= 40; } else if (e.deltaMode === 2) { dy *= 800; }
+                        if (e.ctrlKey) { dy *= 4; }  // touchpad pinch: small deltas, flagged with ctrlKey
+                        dy = Math.max(-20, Math.min(20, dy));  // a mouse notch -> ~10 % zoom, like Plotly
+                        if (!dy) { return; }
+                        var r = drag.getBoundingClientRect();
+                        WZ.fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+                        WZ.fy = Math.max(0, Math.min(1, (r.bottom - e.clientY) / r.height));
+                        WZ.factor *= Math.exp(dy / 200);
+                        if (!WZ.frame) { WZ.frame = requestAnimationFrame(wzApply); }
+                    }, {passive: false});
+                }
+                if (!relayout) { return dc.no_update; }
+                var axes = Object.keys(relayout).some(function(k) {
+                    return k.indexOf('xaxis') === 0 || k.indexOf('yaxis') === 0;
+                });
+                if (!axes) { return dc.no_update; }  // legend, dragmode, ...: nobody downstream needs them
+                clearTimeout(window._cvMapSettleTimer);
+                window._cvMapSettleTimer = setTimeout(function() {
+                    dc.set_props('map-settled-relayout', {data: relayout});
+                }, MAP_SETTLE_MS);
+                return dc.no_update;
+            }
+            """,
+            Output("map-settled-relayout", "data"),
+            Input("cluster-plot", "relayoutData"),
+        )
+
         self.app.clientside_callback(
             viewport_relayout_js,
             [
@@ -489,12 +579,13 @@ class UICallbacks:
                 Output("viewport-busy", "style"),
                 Output("viewport-watchdog", "disabled"),
             ],
-            Input("cluster-plot", "relayoutData"),
+            Input("map-settled-relayout", "data"),
             [
                 State("view-bounds-store", "data"),
                 State("viewport-request", "data"),
                 State("rendered-meta-store", "data"),
                 State("cluster-trace-index-store", "data"),
+                State("view-mode-store", "data"),
             ],
             prevent_initial_call=True,
         )

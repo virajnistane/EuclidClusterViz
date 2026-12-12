@@ -110,6 +110,10 @@ class AppLayout:
                                                                     config={
                                                                         "displayModeBar": True,
                                                                         "displaylogo": False,
+                                                                        # Off: the wheel zoom is our own (see the
+                                                                        # map-settled-relayout callback); zooming out
+                                                                        # past globe_enter_fov hands over to the globe
+                                                                        "scrollZoom": False,
                                                                         "modeBarButtonsToRemove": [
                                                                             "lasso2d",
                                                                             "select2d",
@@ -479,6 +483,10 @@ class AppLayout:
                                 # Render button routing: full background render vs incremental patch
                                 dcc.Store(id="render-full-request", data=0),
                                 dcc.Store(id="render-patch-request", data=0),
+                                # Last zoom/pan of the 2-D map once the wheel has settled:
+                                # the consumers that redraw the figure listen to this, not to
+                                # relayoutData, so no redraw lands mid wheel gesture
+                                dcc.Store(id="map-settled-relayout", data=None),
                                 # Viewport culling: current zoom window and the window whose
                                 # clusters were last sent; a counter asks for a re-cull patch
                                 dcc.Store(id="view-bounds-store", data=None),

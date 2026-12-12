@@ -423,7 +423,7 @@ class SidebarSections:
                 _switch(
                     "aspect-ratio-switch",
                     "Free aspect ratio",
-                    True,
+                    False,  # true sky proportions by default: mosaics are not stretched
                     "Turn off to keep true sky proportions",
                 ),
             ]
