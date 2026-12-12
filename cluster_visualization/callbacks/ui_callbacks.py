@@ -1949,9 +1949,13 @@ class UICallbacks:
 
                 var raCtr = (raMin + raMax) / 2.0;
                 var decCtr = (decMin + decMax) / 2.0;
-                var fov = Math.max(Math.abs(raMax - raMin), Math.abs(decMax - decMin));
-                var fov2 = fov * 2.0;
+                // Angular size of the view: 1° of RA spans cos(dec)° of sky (the plot is
+                // drawn with the same scale ratio)
                 var cosD = Math.cos(decCtr * Math.PI / 180.0);
+                var fovW = Math.abs(raMax - raMin) * cosD;
+                var fovH = Math.abs(decMax - decMin);
+                var fov = Math.max(fovW, fovH);
+                var fov2 = fov * 2.0;
 
                 // Count clusters in viewport and collect all within 2×FOV for Aladin
                 var count = 0;
@@ -2077,7 +2081,7 @@ class UICallbacks:
                     mask_moc_pixels: maskMocPixels,
                     mask_hips_path: maskHipsPath || null,
                     members: membersPts,
-                    viewport: {ra: raCtr, dec: decCtr, fov: fov},
+                    viewport: {ra: raCtr, dec: decCtr, fov: fov, fov_w: fovW, fov_h: fovH},
                     survey: survey || 'P/DESI-Legacy-Surveys/DR10/color'
                 };
 
@@ -2189,6 +2193,13 @@ class UICallbacks:
                     var ra  = vp.ra  != null ? vp.ra  : 180.0;
                     var dec = vp.dec != null ? vp.dec : 0.0;
                     var fov = vp.fov != null ? vp.fov : 1.0;
+                    // Aladin's fov is the width of its view: widen it just enough that the
+                    // standard view's box fits in the Aladin div's shape
+                    if (vp.fov_w != null && vp.fov_h != null) {
+                        var aEl = document.getElementById('aladin-div');
+                        var aspect = (aEl && aEl.offsetHeight) ? aEl.offsetWidth / aEl.offsetHeight : 1.0;
+                        fov = Math.max(vp.fov_w, vp.fov_h * aspect);
+                    }
                     var survey = data.survey || 'P/DESI-Legacy-Surveys/DR10/color';
                     // Local HiPS served by this app (e.g. /hips/rgb): Aladin needs a full URL,
                     // and a named layer so its stack shows a title instead of the URL
