@@ -1659,14 +1659,19 @@ class MOSAICHandler:
                 color=[weight_min, weight_max],
                 cmin=weight_min,
                 cmax=weight_max,
+                # Inside the plot, at its right edge: a colorbar outside the plot area
+                # makes Plotly widen the right margin, which shrinks the map
                 colorbar=dict(
                     title=dict(text=title, side="right", font=dict(size=12)),
-                    thickness=15,
-                    len=0.5,
-                    x=1.02,
-                    xanchor="left",
+                    thickness=12,
+                    len=0.45,
+                    x=0.995,
+                    xanchor="right",
                     y=0.5,
                     yanchor="middle",
+                    xpad=6,
+                    ypad=6,
+                    bgcolor="rgba(255,255,255,0.8)",
                     tickmode="linear",
                     tick0=weight_min,
                     dtick=(weight_max - weight_min) / 5,
