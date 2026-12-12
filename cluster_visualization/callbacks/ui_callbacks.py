@@ -539,9 +539,12 @@ class UICallbacks:
                         if (p && p.then) { p.then(done, done); } else { done(); }
                     };
                     host.addEventListener('wheel', function(e) {
-                        e.preventDefault();  // never scroll the page (or browser-zoom on pinch) over the map
                         var gd = wzPlot(), drag = gd && gd.querySelector('.nsewdrag');
-                        if (!drag) { return; }
+                        // Nothing rendered yet: leave the wheel to the page. Zooming the empty
+                        // placeholder would be kept by the first Render (it keeps the current
+                        // zoom), drawing the catalog at an empty patch of sky near RA 0
+                        if (!drag || !gd.data || !gd.data.length) { return; }
+                        e.preventDefault();  // never scroll the page (or browser-zoom on pinch) over the map
                         var dy = e.deltaY, dx = e.deltaX;
                         if (!e.ctrlKey && Math.abs(dx) > Math.abs(dy)) { return; }  // sideways swipe: ignore
                         if (e.deltaMode === 1) { dy *= 40; } else if (e.deltaMode === 2) { dy *= 800; }

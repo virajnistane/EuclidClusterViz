@@ -414,13 +414,19 @@ class TestHandoffJS(unittest.TestCase):
             self.assertEqual(r["calls"], [])
 
     def test_render_starting_view(self):
-        wide, narrow, zoomed, seen = self.run_cases([
+        wide, narrow, zoomed, autoranged, seen = self.run_cases([
             {"mode": "plotly", "trigger": "rendered-meta-store.data",
              "meta": {"algorithm": "PZWAV", "rendered_at": 1, "span": 40}},
             {"mode": "globe", "trigger": "rendered-meta-store.data",
              "meta": {"algorithm": "PZWAV", "rendered_at": 2, "span": 4}},
             {"mode": "plotly", "trigger": "rendered-meta-store.data",
-             "meta": {"algorithm": "PZWAV", "rendered_at": 3, "span": 40}, "figRanges": [[55, 50], [-30, -25]]},
+             "meta": {"algorithm": "PZWAV", "rendered_at": 3, "span": 40, "kept_zoom": True},
+             "figRanges": [[55, 50], [-30, -25]]},
+            # Ranges Plotly wrote into the figure (autorange of an empty first draw) are
+            # not a kept zoom: a wide catalog still opens on the globe
+            {"mode": "plotly", "trigger": "rendered-meta-store.data",
+             "meta": {"algorithm": "PZWAV", "rendered_at": 5, "span": 40},
+             "figRanges": [[3.5, 1.5], [0.5, 2.5]]},
             {"mode": "plotly", "trigger": "rendered-meta-store.data", "lastRender": 4,
              "meta": {"algorithm": "PZWAV", "rendered_at": 4, "span": 40}},
         ])
@@ -428,6 +434,7 @@ class TestHandoffJS(unittest.TestCase):
         self.assertTrue(self.props(wide, "globe-request")[0]["data"]["fit"])
         self.assertEqual(narrow["res"], "plotly")
         self.assertEqual(zoomed["res"], "NU")  # kept zoom of 5 deg: stay on the map
+        self.assertEqual(autoranged["res"], "globe")
         self.assertEqual(seen["res"], "NU")  # patch updates of the same render
 
     def test_globe_button_uses_map_view(self):

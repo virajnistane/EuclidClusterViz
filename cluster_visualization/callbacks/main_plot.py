@@ -532,6 +532,12 @@ class MainPlotCallbacks:
                         self.figure_manager.preserve_zoom_state(fig, relayout_data, current_figure)
                     else:
                         self._preserve_zoom_state_fallback(fig, relayout_data, current_figure)
+                # A kept zoom that shows none of the catalog (e.g. a view of the empty
+                # placeholder) is dropped: Render must never open on an empty map
+                kept_zoom = has_existing_data and self._zoom_shows_clusters(fig, data)
+                if not kept_zoom:
+                    fig.update_xaxes(range=None, autorange="reversed")
+                    fig.update_yaxes(range=None, autorange=True)
 
                 status = self._filtered_status(
                     algorithm, data, kw, show_polygons, show_mer_tiles, free_aspect_ratio
@@ -546,9 +552,11 @@ class MainPlotCallbacks:
                 self._log_figure_size(fig, data)
                 # rendered_at marks a full Render: the globe/map switcher picks the
                 # starting view only then, from the catalog's span
+                # kept_zoom: the map keeps the previous view, so the switcher starts on
+                # the map at that view; otherwise it starts from the catalog's span
                 return fig, empty_phz_fig, status, {
                     "algorithm": algorithm, "cull": cull, "rendered_at": time.time(),
-                    "span": catalog_span_deg(data),
+                    "span": catalog_span_deg(data), "kept_zoom": bool(kept_zoom),
                 }
 
             except Exception as e:
@@ -2296,6 +2304,24 @@ class MainPlotCallbacks:
         )
 
         return fig
+
+    @staticmethod
+    def _zoom_shows_clusters(fig, data) -> bool:
+        """True when the figure has explicit axis ranges and at least one merged-catalog
+        cluster lies inside them."""
+        xr = fig.layout.xaxis.range
+        yr = fig.layout.yaxis.range
+        merged = data.get("data_detcluster_mergedcat") if isinstance(data, dict) else None
+        if not xr or not yr or merged is None or not len(merged):
+            return False
+        try:
+            ra = np.asarray(merged["RIGHT_ASCENSION_CLUSTER"], dtype=float)
+            dec = np.asarray(merged["DECLINATION_CLUSTER"], dtype=float)
+            x0, x1 = sorted(float(v) for v in xr)
+            y0, y1 = sorted(float(v) for v in yr)
+        except (KeyError, TypeError, ValueError):
+            return False
+        return bool(np.any((ra >= x0) & (ra <= x1) & (dec >= y0) & (dec <= y1)))
 
     def _preserve_zoom_state_fallback(self, fig, relayout_data, current_figure=None):
         """Fallback zoom state preservation method"""

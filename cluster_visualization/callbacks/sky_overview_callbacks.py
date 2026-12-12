@@ -204,7 +204,9 @@ function(globeRelayout, mapRelayout, renderedMeta, globeClicks, mode, settings, 
         var span = renderedMeta.span || 0;
         var xr = mapFig && mapFig.layout && mapFig.layout.xaxis && mapFig.layout.xaxis.range;
         var yr = mapFig && mapFig.layout && mapFig.layout.yaxis && mapFig.layout.yaxis.range;
-        if (xr && yr && xr.length === 2 && yr.length === 2) span = S.mapView(xr, yr).span;  // kept zoom
+        // Kept zoom, only when the server says so: Plotly writes its autoranged values into
+        // this figure object, which would otherwise pass for a (tiny, empty) kept view
+        if (renderedMeta.kept_zoom && xr && yr && xr.length === 2 && yr.length === 2) span = S.mapView(xr, yr).span;
         if (span > globeEnter) return mode === 'globe' ? (toGlobe(null, 'render'), NU) : toGlobe(null, 'render');
         return mode === 'plotly' ? NU : 'plotly';
     }
