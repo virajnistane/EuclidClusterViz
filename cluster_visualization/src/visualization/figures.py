@@ -79,6 +79,8 @@ class FigureManager:
             yaxis_title="Declination (degrees)",
             legend=MAP_LEGEND,
             hovermode="closest",
+            # Drag pans; the wheel zooms (box zoom stays in the modebar)
+            dragmode="pan",
             margin=MAP_MARGIN,
             xaxis=xaxis_config,
             yaxis=yaxis_config,
@@ -334,6 +336,8 @@ class FigureManager:
             yaxis_title="Declination (degrees)",
             legend=MAP_LEGEND,
             hovermode="closest",
+            # Drag pans; the wheel zooms (box zoom stays in the modebar)
+            dragmode="pan",
             margin=MAP_MARGIN,
             xaxis=xaxis_config,
             yaxis=yaxis_config,
