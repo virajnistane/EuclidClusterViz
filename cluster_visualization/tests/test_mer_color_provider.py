@@ -9,7 +9,6 @@ from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
-import dash
 import numpy as np
 from astropy import wcs
 from astropy.io import fits
@@ -18,7 +17,12 @@ from PIL import Image
 from cluster_visualization.callbacks.mosaic_callback import MOSAICCallbacks
 from cluster_visualization.src.config import Config
 from cluster_visualization.src.mermosaic import MOSAICHandler
-from cluster_visualization.ui.data_controls import COLOR_PROVIDER_OPTION, MOSAIC_PROVIDER_OPTIONS
+from cluster_visualization.ui.data_controls import (
+    COLOR_PROVIDER_OPTION,
+    COLOR_TILES_MISSING_HINT,
+    COLOR_TILES_UNSET_HINT,
+    MOSAIC_PROVIDER_OPTIONS,
+)
 
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
@@ -131,6 +135,25 @@ class ColorProviderTest(unittest.TestCase):
         self.assertEqual([s["id"] for s in sources], ["nisp", "vis-lum", "hjvis"])
         self.assertEqual(sources[1]["label"], MOSAICHandler.COLOR_PRESET_LABELS["vis-lum"])
 
+    def test_aladin_preset_is_the_default_source(self):
+        _write_tile(self.folder, preset="vis-lum")
+        _write_tile(self.folder, preset="hjvis", tile=102000001)
+        hips = Path(self.folder, "DpdMerBksMosaic_hjvis_hips")
+        hips.mkdir()
+        self.handler.config = SimpleNamespace(color_hips_path=str(hips))
+        self.assertEqual(self.handler.color_hips_preset(), "hjvis")
+        ids = [s["id"] for s in self.handler.get_available_mosaic_sources("local_color")]
+        self.assertEqual(ids, ["hjvis", "nisp", "vis-lum"])
+
+        # Folder name without a preset: hipsgen's obs_title in properties tells
+        plain = Path(self.folder, "rgb")
+        plain.mkdir()
+        Path(plain, "properties").write_text("obs_title            = EUC_vis-lum_hips_tmp\n")
+        self.handler.config = SimpleNamespace(color_hips_path=str(plain))
+        self.assertEqual(self.handler.color_hips_preset(), "vis-lum")
+        Path(plain, "properties").write_text("obs_title = rgb\n")
+        self.assertIsNone(self.handler.color_hips_preset())
+
     def test_unknown_source_falls_back_to_first_preset(self):
         info = self.handler.get_mosaic_fits_data_by_mertile(
             TILE, provider="local_color", source_id="local_mer"
@@ -187,17 +210,38 @@ class _CollectingApp:
 
 
 class ProviderDropdownTest(unittest.TestCase):
-    def _options(self, has_tiles):
+    def _init(self, has_tiles, default="local_color", tiles_dir="/data/color_tiles"):
         app = _CollectingApp()
-        handler = SimpleNamespace(has_color_tiles=lambda: has_tiles)
+        handler = SimpleNamespace(
+            has_color_tiles=lambda: has_tiles,
+            default_mosaic_provider=default,
+            color_tiles_dir=tiles_dir,
+        )
+        handler._normalize_provider = lambda p: MOSAICHandler._normalize_provider(handler, p)
         MOSAICCallbacks(app, None, handler, None, None)
         return app.callbacks["init_mosaic_provider_options"]("mosaic-provider-selector")
 
-    def test_colour_provider_offered_when_configured(self):
-        self.assertEqual(self._options(True), MOSAIC_PROVIDER_OPTIONS + [COLOR_PROVIDER_OPTION])
+    def test_colour_first_and_default_when_configured(self):
+        options, value = self._init(True)
+        self.assertEqual(options, [COLOR_PROVIDER_OPTION] + MOSAIC_PROVIDER_OPTIONS)
+        self.assertEqual(
+            [o["label"] for o in options],
+            ["Local MER colour (PNG)", "Local MER Fits (VIS)", "ESA Sky (Public HiPS)"],
+        )
+        self.assertEqual(value, "local_color")
 
-    def test_no_change_without_colour_tiles(self):
-        self.assertIs(self._options(False), dash.no_update)
+    def test_colour_disabled_with_hint_without_colour_tiles(self):
+        for tiles_dir, hint in ((None, COLOR_TILES_UNSET_HINT), ("/gone", COLOR_TILES_MISSING_HINT)):
+            options, value = self._init(False, tiles_dir=tiles_dir)
+            self.assertEqual(
+                options[0], {**COLOR_PROVIDER_OPTION, "disabled": True, "title": hint}
+            )
+            self.assertEqual(options[1:], MOSAIC_PROVIDER_OPTIONS)
+            self.assertEqual(value, "local_fits")
+        self.assertEqual(COLOR_TILES_UNSET_HINT, "[paths] color_tiles not set in configs")
+
+    def test_configured_default_is_kept(self):
+        self.assertEqual(self._init(True, default="esa_sky")[1], "esa_sky")
 
 
 if __name__ == "__main__":

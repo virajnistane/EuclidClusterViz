@@ -414,7 +414,8 @@ class Config:
 
     def get_mosaic_provider_default(self) -> str:
         """Get default mosaic provider."""
-        provider = self._get_mosaic_option("provider_default", "local_fits")
+        # local_color falls back to local_fits in the UI when [paths] color_tiles is not set
+        provider = self._get_mosaic_option("provider_default", "local_color")
         return str(provider).strip().lower()
 
     def get_esa_source_default(self) -> str:

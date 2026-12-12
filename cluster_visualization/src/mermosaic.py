@@ -246,6 +246,31 @@ class MOSAICHandler:
         """True when [paths] color_tiles points to an existing folder."""
         return bool(self.color_tiles_dir) and os.path.isdir(self.color_tiles_dir)
 
+    def color_hips_preset(self) -> Optional[str]:
+        """Preset of the colour HiPS in the Aladin view ([paths] color_hips), or None.
+
+        generate_color_hips.py takes one preset; the HiPS is named after its input folder
+        (e.g. DpdMerBksMosaic_nisp_hips) and hipsgen keeps that name in properties
+        (obs_title, creator_did). The first known preset found there as its own word wins.
+        """
+        path = getattr(getattr(self, "config", None), "color_hips_path", None)
+        if not path:
+            return None
+        texts = [os.path.basename(os.path.normpath(path))]
+        try:
+            with open(os.path.join(path, "properties")) as props:
+                for line in props:
+                    key, _, value = line.partition("=")
+                    if key.strip() in ("obs_title", "creator_did"):
+                        texts.append(value)
+        except OSError:
+            pass
+        for text in texts:
+            for preset in self.COLOR_PRESET_LABELS:
+                if re.search(rf"(?<![a-z]){re.escape(preset)}(?![a-z])", text.lower()):
+                    return preset
+        return None
+
     def _discover_color_presets(self) -> List[Dict[str, str]]:
         """Colour presets that have at least one low-res PNG in the colour tiles folder."""
         presets = set()
@@ -257,6 +282,11 @@ class MOSAICHandler:
                     presets.add(match.group(1).lower())
         known = [p for p in self.COLOR_PRESET_LABELS if p in presets]
         ordered = (known + sorted(presets - set(known))) or ["nisp"]
+        # The preset the Aladin view shows comes first, so it is the default
+        aladin_preset = self.color_hips_preset()
+        if aladin_preset in ordered:
+            ordered.remove(aladin_preset)
+            ordered.insert(0, aladin_preset)
         return [
             {
                 "id": preset,

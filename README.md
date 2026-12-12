@@ -742,7 +742,7 @@ To visualize the effective survey coverage:
 To add astronomical background images:
 
 1. **Enable Mosaic**: In the **Mosaic** section, activate the "Enable mosaic images" switch
-2. **Select Provider**: Choose **Local MER FITS** (on-disk tiles) or **ESA Sky (Public HiPS)** (online cutout)
+2. **Select Provider**: **Local MER colour (PNG)** (default when `[paths] color_tiles` is set; its source list starts with the preset of the Aladin colour HiPS), **Local MER Fits (VIS)** (on-disk tiles) or **ESA Sky (Public HiPS)** (online cutout)
 3. **Select Source** (ESA Sky only): Pick from available HiPS surveys (e.g., DSS2 Color, Euclid VIS)
 4. **Select Image Format** (ESA Sky only): Choose between:
    - **FITS (32-bit, high quality)** — 32-bit float, WCS-derived bounds, percentile normalisation

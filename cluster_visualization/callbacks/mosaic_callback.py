@@ -5,11 +5,16 @@ Handles MER-Mosaic data rendering, clearing, and related UI interactions.
 Includes zoom-dependent MER-Mosaic and mask button state management.
 """
 
-from dash import Input, Output, State, no_update
+from dash import Input, Output, State
 from loguru import logger
 
 from cluster_visualization.src.visualization.trace_registry import CUTOUT_MASK_PREFIX
-from cluster_visualization.ui.data_controls import COLOR_PROVIDER_OPTION, MOSAIC_PROVIDER_OPTIONS
+from cluster_visualization.ui.data_controls import (
+    COLOR_PROVIDER_OPTION,
+    COLOR_TILES_MISSING_HINT,
+    COLOR_TILES_UNSET_HINT,
+    MOSAIC_PROVIDER_OPTIONS,
+)
 
 
 class MOSAICCallbacks:
@@ -56,19 +61,32 @@ class MOSAICCallbacks:
         self._setup_mask_opacity_callback()
 
     def _setup_mosaic_provider_options_callback(self):
-        """Offer the local colour PNG provider when [paths] color_tiles is configured."""
+        """Provider list and default: the local colour PNGs, then local FITS, then ESA Sky.
+        The colour entry is disabled, with a hover hint, unless [paths] color_tiles is an
+        existing folder. The default is [mosaic] provider_default when it is enabled, else
+        the first enabled entry."""
         handler = self.mosaic_handler
-        has_color_tiles = bool(handler) and handler.has_color_tiles()
+        color_option = COLOR_PROVIDER_OPTION
+        if not (handler and handler.has_color_tiles()):
+            configured = bool(handler) and bool(getattr(handler, "color_tiles_dir", None))
+            hint = COLOR_TILES_MISSING_HINT if configured else COLOR_TILES_UNSET_HINT
+            color_option = {**COLOR_PROVIDER_OPTION, "disabled": True, "title": hint}
+        options = [color_option] + MOSAIC_PROVIDER_OPTIONS
+        enabled = [option["value"] for option in options if not option.get("disabled")]
+        default = (
+            handler._normalize_provider(handler.default_mosaic_provider) if handler else None
+        )
+        if default not in enabled:
+            default = enabled[0]
 
         @self.app.callback(
             Output("mosaic-provider-selector", "options"),
+            Output("mosaic-provider-selector", "value"),
             Input("mosaic-provider-selector", "id"),
             prevent_initial_call=False,
         )
         def init_mosaic_provider_options(_id):
-            if not has_color_tiles:
-                return no_update
-            return MOSAIC_PROVIDER_OPTIONS + [COLOR_PROVIDER_OPTION]
+            return options, default
 
     def _setup_mosaic_source_selector_callback(self):
         """Setup callback for mosaic provider/source selectors and attribution text."""

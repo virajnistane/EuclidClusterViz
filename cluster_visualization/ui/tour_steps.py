@@ -171,7 +171,7 @@ TOUR_STEPS = {
         {"element": "#mosaic-enable-switch", "title": "Enable mosaics",
          "body": "Turn on to load background images for the Standard view."},
         {"element": "#mosaic-provider-selector", "title": "Provider and source",
-         "body": "Local MER FITS tiles on disk, or ESA Sky public surveys online. "
+         "body": "Local MER colour PNGs (default) or VIS FITS tiles on disk, or ESA Sky public surveys online. "
                  "For ESA Sky, also pick the survey and the image format (FITS for quality, JPEG for speed)."},
         {"element": "#mosaic-opacity-slider", "title": "Mosaic opacity",
          "body": "Blend the image with the clusters drawn on top."},

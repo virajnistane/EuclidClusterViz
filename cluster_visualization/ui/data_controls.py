@@ -17,11 +17,14 @@ ALADIN_SURVEY_OPTIONS = [
 COLOR_HIPS_OPTION = {"label": "Euclid MER colour (local)", "value": "/hips/rgb"}
 
 MOSAIC_PROVIDER_OPTIONS = [
-    {"label": "Local MER FITS", "value": "local_fits"},
+    {"label": "Local MER Fits (VIS)", "value": "local_fits"},
     {"label": "ESA Sky (Public HiPS)", "value": "esa_sky"},
 ]
-# Added by the mosaic callbacks when [paths] color_tiles is configured
+# Put first by the mosaic callbacks: the default when [paths] color_tiles is an existing
+# folder, otherwise disabled with one of the hover hints below
 COLOR_PROVIDER_OPTION = {"label": "Local MER colour (PNG)", "value": "local_color"}
+COLOR_TILES_UNSET_HINT = "[paths] color_tiles not set in configs"
+COLOR_TILES_MISSING_HINT = "[paths] color_tiles folder not found"
 
 
 class DataControls:
