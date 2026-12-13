@@ -1250,3 +1250,134 @@ body {
     font-weight: 600;
     color: var(--cv-text);
 }
+
+/* ------------------------------------------ Aladin zoom cue (standard view) */
+/* Set by the overlay callback in callbacks/ui_callbacks.py from cvAladinCue
+   (ui/cluster_context_menu.js): approaching = how far the map is from the Aladin
+   width, with a bar that fills as it narrows; available = opens the Aladin view */
+
+#plotly-view-container {
+  position: relative;
+}
+
+.aladin-zoom-cue {
+  position: absolute;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 12px 6px;
+  border: 1px solid var(--cv-border, #dde1e6);
+  border-radius: 999px;
+  background: var(--cv-surface, #ffffff);
+  color: var(--cv-text-muted, #59616b);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(29, 33, 39, 0.12);
+  pointer-events: none;
+  transition: background-color 200ms ease-out, color 200ms ease-out, border-color 200ms ease-out;
+}
+
+.aladin-zoom-cue.is-approaching::after {
+  content: "";
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--cv-accent, #2b5797) 0 calc(var(--cue-progress, 0) * 100%),
+                              var(--cv-accent-soft, rgba(43, 87, 151, 0.12)) 0);
+}
+
+.aladin-zoom-cue.is-available {
+  pointer-events: auto;
+  cursor: pointer;
+  border-color: var(--cv-accent, #2b5797);
+  background: var(--cv-accent, #2b5797);
+  color: #ffffff;
+  font-weight: 600;
+  animation: cv-view-fade-in 200ms ease-out;
+}
+
+.aladin-zoom-cue.is-available:hover,
+.aladin-zoom-cue.is-available:focus-visible {
+  filter: brightness(1.1);
+}
+
+/* ------------------------------------- Right-click cluster menu (standard view) */
+/* Built by ui/cluster_context_menu.js; Bootstrap dropdown look */
+
+.cv-ctx-menu {
+  position: fixed;
+  z-index: 2000;
+  min-width: 13rem;
+  padding: 0.25rem 0;
+  font-size: 0.875rem;
+  box-shadow: 0 6px 18px rgba(29, 33, 39, 0.18);
+}
+
+.cv-ctx-head {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.cv-ctx-item {
+  display: flex;
+  align-items: center;
+}
+
+.cv-ctx-item.active-tag {
+  font-weight: 600;
+}
+
+.cv-ctx-sub {
+  position: relative;
+}
+
+.cv-ctx-has-sub::after {
+  content: "\25B8";
+  margin-left: auto;
+  padding-left: 1rem;
+  color: var(--cv-text-muted, #59616b);
+}
+
+.cv-ctx-submenu {
+  position: absolute;
+  top: -0.25rem;
+  left: 100%;
+  min-width: 10rem;
+  padding: 0.25rem 0;
+  box-shadow: 0 6px 18px rgba(29, 33, 39, 0.18);
+}
+
+.cv-ctx-sub.flip .cv-ctx-submenu {
+  left: auto;
+  right: 100%;
+}
+
+.cv-ctx-sub:hover > .cv-ctx-submenu,
+.cv-ctx-sub:focus-within > .cv-ctx-submenu,
+.cv-ctx-sub.open > .cv-ctx-submenu {
+  display: block;
+}
+
+.cv-ctx-toast {
+  position: fixed;
+  z-index: 2001;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--cv-text, #1d2127);
+  color: #ffffff;
+  font-size: 0.8125rem;
+  pointer-events: none;
+  transform: translate(8px, -130%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aladin-zoom-cue,
+  .aladin-zoom-cue.is-available {
+    transition: none;
+    animation: none;
+  }
+}

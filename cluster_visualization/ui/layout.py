@@ -130,7 +130,16 @@ class AppLayout:
                                                             # only appears for slow updates
                                                             overlay_style={"visibility": "visible"},
                                                             delay_show=800,
-                                                        )
+                                                        ),
+                                                        # Zoom cue: how far the map is from the width
+                                                        # at which the Aladin view opens; a link to it
+                                                        # once there (overlay callback in ui_callbacks)
+                                                        html.Div(
+                                                            id="aladin-zoom-cue",
+                                                            className="aladin-zoom-cue",
+                                                            n_clicks=0,
+                                                            style={"display": "none"},
+                                                        ),
                                                     ],
                                                     id="plotly-view-container",
                                                 ),
@@ -183,12 +192,17 @@ class AppLayout:
                                                         # Bumped by the browser when a globe zoom/rotation
                                                         # needs finer, coarser or other cells
                                                         dcc.Store(id="globe-request", data=None),
-                                                        # Globe <-> map handoff thresholds (config.ini [view])
+                                                        # Globe <-> map handoff thresholds and the map
+                                                        # width that opens the Aladin view (config.ini [view])
                                                         dcc.Store(
                                                             id="sky-view-settings",
                                                             data={
                                                                 k: GLOBE_SETTINGS[k]
-                                                                for k in ("map_enter_fov", "globe_enter_fov")
+                                                                for k in (
+                                                                    "map_enter_fov",
+                                                                    "globe_enter_fov",
+                                                                    "aladin_enter_fov",
+                                                                )
                                                             },
                                                         ),
                                                     ],
@@ -487,6 +501,10 @@ class AppLayout:
                                 # the consumers that redraw the figure listen to this, not to
                                 # relayoutData, so no redraw lands mid wheel gesture
                                 dcc.Store(id="map-settled-relayout", data=None),
+                                # Right-click cluster menu (ui/cluster_context_menu.js): a tag
+                                # chosen there, and a sink for the store mirrors the menu reads
+                                dcc.Store(id="cluster-context-tag", data=None),
+                                dcc.Store(id="cluster-context-mirror", data=None),
                                 # Viewport culling: current zoom window and the window whose
                                 # clusters were last sent; a counter asks for a re-cull patch
                                 dcc.Store(id="view-bounds-store", data=None),

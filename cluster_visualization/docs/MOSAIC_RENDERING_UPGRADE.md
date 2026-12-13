@@ -89,9 +89,9 @@ The `image-source-radio` component in `data_controls.py` (`create_mosaic_control
 | Radio value | Label | Initial state |
 |-------------|-------|---------------|
 | `"mosaic"` | MER Mosaic | enabled (default) |
-| `"aladin"` | Aladin Sky | disabled until exactly 1 cluster is visible in viewport |
+| `"aladin"` | Aladin Sky | disabled until the map is zoomed in to `aladin_enter_fov` |
 
-The `"aladin"` option starts with `"disabled": True` in the static Python layout, but a clientside callback in `ui_callbacks.py` dynamically updates the options list on every zoom/pan event: it counts cluster points inside the current viewport and sets `disabled: count !== 1`. The Aladin view is therefore only reachable when the user has zoomed in to exactly one cluster.
+The `"aladin"` option starts with `"disabled": True` in the static Python layout, but a clientside callback in `ui_callbacks.py` dynamically updates the options list on every zoom/pan event: it measures the view width and sets `disabled` until the map is zoomed in to `[view] aladin_enter_fov` (0.25° by default).
 
 When `"mosaic"` is selected, the `mer-mosaic-controls` `html.Div` is shown. This container holds the mosaic enable switch, opacity slider, provider/source dropdowns, and "Load Mosaic in Zoom" button. The MER pipeline (steps 1–10 above) is used.
 

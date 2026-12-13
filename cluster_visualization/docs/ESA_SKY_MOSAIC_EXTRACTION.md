@@ -304,7 +304,7 @@ Sky you must note its coordinates and re-enter them in the Dash sidebar.
 | Situation | Recommended mode |
 |-----------|-----------------|
 | Exploring the full cluster catalogue across the survey area | Standard Plotly (default) |
-| Inspecting a single cluster's immediate neighbourhood with interactive sky tiles | Aladin Lite (requires exactly 1 cluster in viewport) |
+| Inspecting a single cluster's immediate neighbourhood with interactive sky tiles | Aladin Lite (map zoomed in to `aladin_enter_fov`) |
 | Cross-referencing cluster positions against the broader ESA multi-wavelength archive | ESA Sky |
 | Overlaying a locally-stored MER FITS mosaic or HEALPix mask | Standard Plotly + mosaic controls |
 

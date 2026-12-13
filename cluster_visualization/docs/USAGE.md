@@ -169,9 +169,9 @@ The Aladin Lite view replaces the Plotly scatter plot with a real sky image rend
 
 ### Step-by-step walkthrough
 
-**Step 1 — Select exactly 1 cluster on the main plot**
+**Step 1 — Zoom the main plot in far enough**
 
-Zoom into the Plotly scatter plot until exactly **one cluster** falls within the viewport. The Aladin View button in the header (`view-mode-aladin-btn`) is disabled by default and becomes enabled only when the viewport-cluster-count reaches 1. The button tooltip reads *"Zoom to exactly 1 cluster to enable Aladin view"*.
+Zoom into the Plotly scatter plot until it is `[view] aladin_enter_fov` wide or less (0.25° by default); how many clusters are in view does not matter. A cue above the map shows the current width and fills a bar as you zoom in; at the threshold it reads *"★ Aladin view available · click to open"*, and the Aladin View button in the header (`view-mode-aladin-btn`) is enabled. Right-clicking a cluster and choosing **Zoom to cluster** zooms straight to that width around it.
 
 **Step 2 — Click the "Aladin View" button in the header**
 

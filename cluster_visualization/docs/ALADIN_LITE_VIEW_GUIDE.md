@@ -27,7 +27,7 @@ Two UI entry points control the view mode.
 A `dbc.ButtonGroup` is placed in the page header (defined in `cluster_visualization/ui/esasky_view.py`):
 
 - **Standard View** (`view-mode-plotly-btn`) — shows the Plotly RA/Dec scatter plot. Active (filled) by default.
-- **Aladin View** (`view-mode-aladin-btn`) — shows the Aladin Lite sky viewer. Disabled (greyed out) until exactly one cluster is in the viewport; a tooltip reads "Zoom to exactly 1 cluster to enable Aladin view".
+- **Aladin View** (`view-mode-aladin-btn`) — shows the Aladin Lite sky viewer. Disabled (greyed out) until the map is zoomed in to `[view] aladin_enter_fov` (0.25° by default); the tooltip says so.
 
 Clicking either button writes `'plotly'` or `'aladin'` to the `view-mode-store` `dcc.Store`. A single clientside callback watches that store and toggles `display` on `#plotly-view-container` and `#aladin-view-container`.
 
@@ -42,17 +42,31 @@ Selecting `"Aladin Sky"` writes `'aladin'` to `view-mode-store` via a second cli
 
 ---
 
-## Single-Cluster Constraint
+## Zoom-Level Gate
 
-Aladin view is only available when **exactly one** cluster point is visible in the current Plotly viewport.
+The Aladin view is available once the standard map is zoomed in to `[view] aladin_enter_fov` degrees (default 0.25°) or less, measured on the sky: the larger of the RA span × cos(Dec) and the Dec span. How many clusters are in view does not matter; an empty patch of sky works too.
 
-This constraint is enforced by a clientside callback that runs on every `relayoutData` (zoom/pan) event and on figure updates. The callback iterates the Plotly traces, counts cluster points whose `(x, y)` coordinates fall inside the current axis ranges, and:
+The clientside overlay callback in `callbacks/ui_callbacks.py` runs on every `relayoutData` (zoom/pan) event and on figure updates. It:
 
-- Sets `view-mode-aladin-btn.disabled = (count !== 1)`.
-- Writes the count and viewport bounds to `viewport-cluster-count-store` so the server-side overlay push callback (`push_overlay_data`) can read the exact RA/Dec ranges without re-parsing the figure.
-- Updates `image-source-radio.options` to disable the `"Aladin Sky"` option when `count !== 1`.
+- Sets `view-mode-aladin-btn.disabled` and the `"Aladin Sky"` option of `image-source-radio` from the zoom width.
+- Shows the **zoom cue** (`#aladin-zoom-cue`, centred above the plot):
+  - hidden while the map is wider than 4 × `aladin_enter_fov`;
+  - "View 0.62° · zoom to 0.25° for Aladin view" with a bar that fills as the map narrows;
+  - "★ Aladin view available · click to open" at the threshold; clicking it opens the Aladin view.
+- Builds the Aladin overlay data (clusters, CATRED, catalogs, masks, members within 2 × the view width) and the viewport Aladin opens on: the same centre and width as the map.
 
-**Why one cluster?** Aladin Lite is a sky viewer centered on a single (RA, Dec) point. Displaying multiple clusters simultaneously would require panning between them manually. The single-cluster gate ensures the viewer always opens at the correct sky position and FOV for the selected cluster, providing a meaningful image context.
+**Why a zoom level?** Aladin opens on the map's own centre and width, so every marker appears where it was on the map and the user keeps their bearings. The old "exactly one cluster" rule blocked crowded areas and empty sky.
+
+## Right-Click Cluster Menu
+
+Right-clicking a cluster marker on the standard map opens a menu (`ui/cluster_context_menu.js`, inlined into the page by `src/cluster_dash_app.py`):
+
+1. **Zoom to cluster** — centres the map on the cluster at the `aladin_enter_fov` width, so the Aladin view becomes available. The zoom is `window.cvFocusCluster(ra, dec[, fov])`, reusable by other features.
+2. **Cluster details** — the same as a left click (writes the point to `cluster-plot.clickData`).
+3. **Copy RA, Dec** — copies `RA, Dec` in degrees (6 decimals).
+4. **Tag cluster ▸** Good / Bad / Dubious / Remove tag — the tags of the cluster panel; the current tag is ticked. The choice goes to the `cluster-context-tag` store, read by the tagging callback in `callbacks/cluster_modal_callbacks.py`.
+
+Right-clicking anywhere else shows the browser's own menu. Escape, a click outside or the mouse wheel closes the menu.
 
 ---
 

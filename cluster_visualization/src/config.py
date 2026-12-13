@@ -520,6 +520,7 @@ class Config:
             "globe_max_cells": self._get_view_int("globe_max_cells", 3000, minimum=100),
             "map_enter_fov": self._get_view_float("map_enter_fov", 8.0),
             "globe_enter_fov": self._get_view_float("globe_enter_fov", 15.0),
+            "aladin_enter_fov": self._get_view_float("aladin_enter_fov", 0.25),
         }
 
     def _get_view_float(self, option_name: str, default: float) -> float:

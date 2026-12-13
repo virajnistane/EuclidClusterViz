@@ -230,7 +230,7 @@ The application supports these view modes, selectable via the toggle buttons in 
 |------|---------|-------------|
 | **Standard** | Default | Plotly-based interactive scatter plot with full filter/overlay controls |
 | **Globe** | "Globe" button, or zooming the map out past `globe_enter_fov` | Orthographic whole-sky view: filtered cluster density as HEALPix cells and CL-tile outlines; zooming in hands over to the Standard map at the same place |
-| **Aladin Lite v3** | "Aladin View" button (enabled when exactly one cluster is in the viewport) | Embedded Aladin Lite v3 sky viewer (loaded from CDN) with cluster catalog overlays and a clientside JS click-bridge back to the Dash app |
+| **Aladin Lite v3** | "Aladin View" button (enabled once the map is zoomed in to `aladin_enter_fov`, 0.25° by default) | Embedded Aladin Lite v3 sky viewer (loaded from CDN) with cluster catalog overlays and a clientside JS click-bridge back to the Dash app |
 | **ESA Sky** | Accessible via view mode toggle | External ESA Sky viewer embedded for cross-referencing with ESA survey data |
 
 ### Standard View
@@ -239,7 +239,7 @@ The default Plotly-based view. All sidebar controls (filtering, overlays, CATRED
 ### Aladin Lite v3 View
 Aladin Lite v3 is lazy-loaded from CDN on first switch. The `#aladin-div` container is defined in `ui/aladin_view.py`; all clientside JavaScript for initialization, catalog overlays, and the click bridge is registered in `callbacks/ui_callbacks.py`. Cluster catalog data is passed via `aladin-overlay-data-store` and rendered as an overlay. Click events inside Aladin are bridged back to Dash through `aladin-click-store` polled at 500 ms intervals.
 
-**Activation condition**: the "Aladin View" button is only enabled when the main plot viewport contains exactly one cluster. Zoom in until a single cluster is visible, then click the button.
+**Activation condition**: the "Aladin View" button is enabled once the main plot is zoomed in to `[view] aladin_enter_fov` (0.25° by default), with any number of clusters in view. A cue above the map shows how far there is to go; right-click a cluster > **Zoom to cluster** gets there in one step.
 
 > See [`ALADIN_LITE_VIEW_GUIDE.md`](ALADIN_LITE_VIEW_GUIDE.md) for a full walkthrough.
 
@@ -330,7 +330,7 @@ python cluster_visualization/src/cluster_dash_app.py --help
 The app opens with a tabbed interface:
 
 #### **Main Visualization Tab**
-The header toggle switches between **Standard View** (the 2-D sky map), **Globe** (whole-sky density overview) and **Aladin View** (enabled when exactly one cluster is in view).
+The header toggle switches between **Standard View** (the 2-D sky map), **Globe** (whole-sky density overview) and **Aladin View** (enabled once the map is zoomed in to `aladin_enter_fov`, 0.25° by default).
 
 The sidebar starts with the **Render clusters** button (later **Re-render · <algorithm>**), followed by collapsible sections:
 - **Catalog**: Detection algorithm (PZWAV, AMICO, or PZWAV and AMICO), CL-tile information, unmerged clusters

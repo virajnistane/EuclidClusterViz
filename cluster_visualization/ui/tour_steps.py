@@ -44,10 +44,11 @@ def _steps(section, steps):
 TOUR_STEPS = {
     "quick": [
         {"element": "#cluster-plot", "title": "Main plot", "side": "bottom",
-         "body": "Pan and zoom the sky; click a cluster to open its actions."},
+         "body": "Pan and zoom the sky; click a cluster to open its actions, or right-click it "
+                 "to zoom to it, copy its RA/Dec or tag it."},
         {"element": "#view-mode-btn-group", "title": "View modes", "side": "bottom",
          "body": "Switch between the Standard scatter view and the Aladin sky view. "
-                 "Aladin unlocks once you zoom to a single cluster."},
+                 "Aladin unlocks once the map is zoomed in far enough (a cue above the map shows how far)."},
         {"element": "#render-button", "title": "Render", "side": "right",
          "body": "Draws the catalog for the selected algorithm. Afterwards it reads "
                  "\"Re-render\" and redraws everything for the current view."},

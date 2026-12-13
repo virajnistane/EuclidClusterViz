@@ -1893,13 +1893,15 @@ class UICallbacks:
             Input("view-mode-store", "data"),
         )
 
-        # Count cluster points in viewport → enable/disable Aladin button + build overlay data
-        # Clientside: zero server round-trip. Reads cluster/CATRED directly from figure.data traces.
+        # Enable the Aladin button once the map is zoomed in to [view] aladin_enter_fov, show
+        # the zoom cue, and build the Aladin overlay data. Clientside: zero server round-trip.
+        # Reads cluster/CATRED directly from figure.data traces.
         self.app.clientside_callback(
             """
-            function(relayoutData, viewMode, figure, survey, maskHipsPath) {
+            function(relayoutData, viewMode, figure, survey, maskHipsPath, settings) {
                 var NO_UPDATE = window.dash_clientside.no_update;
-                if (!figure || !figure.layout) return [true, NO_UPDATE, NO_UPDATE];
+                var CUE_HIDDEN = [NO_UPDATE, 'aladin-zoom-cue', {display: 'none'}];
+                if (!figure || !figure.layout) return [true, NO_UPDATE, NO_UPDATE].concat(CUE_HIDDEN);
 
                 // Plotly 6 sends numpy arrays as typed binary ({dtype, bdata, shape});
                 // the figure held by Dash keeps that form, so decode before indexing
@@ -1940,7 +1942,7 @@ class UICallbacks:
                     var layout = figure.layout;
                     var xr = (layout.xaxis || {}).range;
                     var yr = (layout.yaxis || {}).range;
-                    if (!xr || !yr) return [true, NO_UPDATE, NO_UPDATE];
+                    if (!xr || !yr) return [true, NO_UPDATE, NO_UPDATE].concat(CUE_HIDDEN);
                     raMin = xr[0]; raMax = xr[1]; decMin = yr[0]; decMax = yr[1];
                 }
                 var tmp;
@@ -2066,7 +2068,17 @@ class UICallbacks:
                     }
                 });
 
-                var disabled = count !== 1;
+                // Aladin opens on the map's own centre and width, so any view narrow enough
+                // works, with or without clusters in it (cue helper: ui/cluster_context_menu.js)
+                var threshold = (settings && settings.aladin_enter_fov) || 0.25;
+                var cue = window.cvAladinCue ? window.cvAladinCue(fov, threshold)
+                        : {state: fov <= threshold * 1.001 ? 'available' : 'hidden', text: '', progress: 1};
+                var disabled = cue.state !== 'available';
+                var cueOut = cue.state === 'hidden' ? CUE_HIDDEN : [
+                    cue.text,
+                    'aladin-zoom-cue is-' + cue.state,
+                    {'--cue-progress': String(cue.progress)}
+                ];
                 var radioOptions = [
                     {label: ' MER Mosaic', value: 'mosaic'},
                     {label: ' Aladin Sky', value: 'aladin', disabled: disabled}
@@ -2085,18 +2097,51 @@ class UICallbacks:
                     survey: survey || 'P/DESI-Legacy-Surveys/DR10/color'
                 };
 
-                return [disabled, radioOptions, overlayData];
+                return [disabled, radioOptions, overlayData].concat(cueOut);
             }
             """,
             [Output("view-mode-aladin-btn", "disabled"),
              Output("image-source-radio", "options"),
-             Output("aladin-overlay-data-store", "data")],
+             Output("aladin-overlay-data-store", "data"),
+             Output("aladin-zoom-cue", "children"),
+             Output("aladin-zoom-cue", "className"),
+             Output("aladin-zoom-cue", "style")],
             [Input("cluster-plot", "relayoutData"),
              Input("view-mode-store", "data")],
             [State("cluster-plot", "figure"),
              State("aladin-survey-dropdown", "value"),
-             State("mask-hips-path-store", "data")],
+             State("mask-hips-path-store", "data"),
+             State("sky-view-settings", "data")],
             prevent_initial_call=False,
+        )
+
+        # The zoom cue, once it says the Aladin view is available, opens it like the button
+        self.app.clientside_callback(
+            """
+            function(n) {
+                var btn = document.getElementById('view-mode-aladin-btn');
+                if (n && btn && !btn.disabled) btn.click();
+                return window.dash_clientside.no_update;
+            }
+            """,
+            Output("aladin-zoom-cue", "title"),
+            Input("aladin-zoom-cue", "n_clicks"),
+            prevent_initial_call=True,
+        )
+
+        # Mirror the stores the right-click cluster menu reads into window globals
+        # (ui/cluster_context_menu.js keeps no Dash state of its own)
+        self.app.clientside_callback(
+            """
+            function(tagged, settings) {
+                window.cvTaggedClusters = Array.isArray(tagged) ? tagged : [];
+                window.cvViewSettings = settings || {};
+                return window.dash_clientside.no_update;
+            }
+            """,
+            Output("cluster-context-mirror", "data"),
+            Input("tagged-clusters-store", "data"),
+            Input("sky-view-settings", "data"),
         )
 
         # Populate mask-hips-path-store: convert filesystem path → HTTP URL served by Flask.

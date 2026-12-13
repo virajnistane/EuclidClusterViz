@@ -439,7 +439,7 @@ python cluster_visualization/src/cluster_dash_app.py --help
 The app opens with a tabbed interface:
 
 #### **Main Visualization Tab**
-The header toggle switches between **Standard View** (the 2-D sky map), **Globe** (whole-sky density overview) and **Aladin View** (enabled when exactly one cluster is in view).
+The header toggle switches between **Standard View** (the 2-D sky map), **Globe** (whole-sky density overview) and **Aladin View** (enabled once the map is zoomed in to `aladin_enter_fov`, 0.25° by default; right-click a cluster > **Zoom to cluster** gets there).
 
 The sidebar starts with the **Render clusters** button (later **Re-render · <algorithm>**), followed by collapsible sections:
 - **Catalog**: Detection algorithm (PZWAV, AMICO, or PZWAV and AMICO), CL-tile information, unmerged clusters
@@ -553,7 +553,7 @@ python cluster_visualization/src/cluster_dash_app.py --help
 
 - **`[paths]`** - All data directories and file locations
 - **`[files]`** - Specific file and directory names for each algorithm
-- **`[view]`** - Sky map and globe: `cull_min_clusters`, `max_points_sent`, `density_threshold`, `nside_max`, `globe_max_cells`, `map_enter_fov`, `globe_enter_fov` (see the [Configuration Guide](cluster_visualization/docs/CONFIGURATION_GUIDE.md))
+- **`[view]`** - Sky map and globe: `cull_min_clusters`, `max_points_sent`, `density_threshold`, `nside_max`, `globe_max_cells`, `map_enter_fov`, `globe_enter_fov`, `aladin_enter_fov` (see the [Configuration Guide](cluster_visualization/docs/CONFIGURATION_GUIDE.md))
 
 Clear the on-disk caches (`~/.cache/clusterviz*`) with `./launch.sh --clear-cache` (clears and exits).
 

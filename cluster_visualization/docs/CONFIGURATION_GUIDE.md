@@ -102,6 +102,7 @@ defaults below are those in `config.ini`.
 | `globe_max_cells` | 3000 | Globe: most density cells drawn; the cell size follows the zoom |
 | `map_enter_fov` | 8 | Zooming the globe in below this field of view (deg) switches to the 2-D map |
 | `globe_enter_fov` | 15 | Zooming the map out past this field of view (deg) switches to the globe; kept ≥ 1.5 × `map_enter_fov` |
+| `aladin_enter_fov` | 0.25 | The Aladin view is available once the 2-D map is this wide (deg) or less; right-click **Zoom to cluster** zooms to this width |
 
 See [VIEWPORT_OPTIMIZATION.md](VIEWPORT_OPTIMIZATION.md) and
 [VIEW_MODE_SWITCHING_GUIDE.md](VIEW_MODE_SWITCHING_GUIDE.md).
@@ -383,7 +384,7 @@ The `image-source-radio` control has two options:
 | `mosaic` | MER Mosaic | Shows the Plotly scatter plot with optional local-FITS or ESA-Sky mosaic overlays. All MER mosaic controls (`mer-mosaic-controls`) are visible. |
 | `aladin` | Aladin Sky | Switches to the embedded Aladin Lite sky viewer centered on the selected cluster. The MER mosaic controls are hidden and the survey dropdown becomes visible. |
 
-The **Aladin Sky** option is only enabled when exactly one cluster point is visible in the current zoom viewport. When zero or more than one cluster is in view the option is disabled automatically.
+The **Aladin Sky** option is enabled once the map is zoomed in to `[view] aladin_enter_fov` (default 0.25°) or less, whatever the number of clusters in view.
 
 Selecting either option also syncs the top-level **Plotly / Aladin** toggle buttons in the main view area.
 

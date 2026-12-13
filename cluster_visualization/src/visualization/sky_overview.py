@@ -22,6 +22,9 @@ GLOBE_SETTINGS = {
     # and above which zooming the map out hands back to the globe
     "map_enter_fov": 8.0,
     "globe_enter_fov": 15.0,
+    # Map width (deg) at or below which the Aladin view is available; "Zoom to cluster"
+    # zooms to this width
+    "aladin_enter_fov": 0.25,
 }
 # globe_enter_fov stays at least this factor above map_enter_fov, so the views never flip-flop
 FOV_HYSTERESIS = 1.5
@@ -42,8 +45,11 @@ def configure_globe(
     globe_max_cells: Optional[int] = None,
     map_enter_fov: Optional[float] = None,
     globe_enter_fov: Optional[float] = None,
+    aladin_enter_fov: Optional[float] = None,
 ) -> None:
     """Set the globe settings (config.ini [view]); values are rounded to valid ones."""
+    if aladin_enter_fov is not None:
+        GLOBE_SETTINGS["aladin_enter_fov"] = min(max(float(aladin_enter_fov), 0.005), 5.0)
     if nside_max is not None:
         nside = 2 ** int(round(math.log2(max(MIN_NSIDE, min(int(nside_max), 8192)))))
         GLOBE_SETTINGS["nside_max"] = nside

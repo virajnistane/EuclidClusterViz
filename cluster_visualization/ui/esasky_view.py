@@ -5,6 +5,8 @@ View mode toggle component (Standard / Aladin Lite).
 import dash_bootstrap_components as dbc
 from dash import dcc, html
 
+from cluster_visualization.src.visualization.sky_overview import GLOBE_SETTINGS
+
 
 def create_view_mode_toggle() -> html.Div:
     """Return the Standard / Globe / Aladin view toggle placed in the header."""
@@ -42,7 +44,8 @@ def create_view_mode_toggle() -> html.Div:
                 id="view-mode-btn-group",
             ),
             dbc.Tooltip(
-                "Zoom to exactly 1 cluster to enable Aladin view",
+                f"Available once the map is zoomed in to {GLOBE_SETTINGS['aladin_enter_fov']:g}° "
+                "or less (right-click a cluster > Zoom to cluster)",
                 target="view-mode-aladin-btn",
                 placement="bottom",
             ),

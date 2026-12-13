@@ -263,38 +263,39 @@ class ClusterVisualizationApp:
         # /hips/mask (corrected mask) and /hips/rgb (MER colour tiles).
         register_hips_routes(self.app.server, config)
 
-        # Add custom CSS if file exists
-        if os.path.exists(css_path):
-            try:
-                with open(css_path, "r") as f:
-                    custom_css = f.read()
-                self.app.index_string = f"""
-                <!DOCTYPE html>
-                <html>
-                    <head>
-                        {{%metas%}}
-                        <title>{{%title%}}</title>
-                        {{%favicon%}}
-                        {{%css%}}
-                        <style>
-                            {custom_css}
-                        </style>
-                    </head>
-                    <body>
-                        {{%app_entry%}}
-                        <footer>
-                            {{%config%}}
-                            {{%scripts%}}
-                            {{%renderer%}}
-                        </footer>
-                    </body>
-                </html>
-                """
-                logger.debug("Custom enhanced styling loaded")
-            except Exception as e:
-                logger.warning(f"Could not load custom CSS: {e}")
-        else:
-            logger.warning(f"Custom CSS file not found at {css_path}")
+        # Custom CSS and the standard-view script (right-click cluster menu, zoom to
+        # cluster, Aladin zoom cue) are inlined into the page; this works however the app
+        # is started, unlike an assets/ folder found from the module name
+        custom_css = self._read_ui_file(css_path, "custom CSS")
+        context_js = self._read_ui_file(
+            os.path.join(os.path.dirname(css_path), "cluster_context_menu.js"),
+            "right-click menu script",
+        )
+        self.app.index_string = f"""
+        <!DOCTYPE html>
+        <html>
+            <head>
+                {{%metas%}}
+                <title>{{%title%}}</title>
+                {{%favicon%}}
+                {{%css%}}
+                <style>
+                    {custom_css}
+                </style>
+            </head>
+            <body>
+                {{%app_entry%}}
+                <footer>
+                    {{%config%}}
+                    {{%scripts%}}
+                    {{%renderer%}}
+                    <script>
+                    {context_js}
+                    </script>
+                </footer>
+            </body>
+        </html>
+        """
 
         # Initialize connection monitoring
         self.connection_monitor = None
@@ -330,6 +331,18 @@ class ClusterVisualizationApp:
 
         # Initialize core application manager
         self.core = ClusterVisualizationCore(self.app)
+
+    @staticmethod
+    def _read_ui_file(path, what):
+        """Text of a file inlined into the page, or "" (with a warning) if unreadable."""
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                text = f.read()
+        except OSError as e:
+            logger.warning(f"Could not load {what} from {path}: {e}")
+            return ""
+        logger.debug(f"Loaded {what} from {path}")
+        return text
 
     def setup_callbacks(self):
         """Setup Dash callbacks using modular approach"""

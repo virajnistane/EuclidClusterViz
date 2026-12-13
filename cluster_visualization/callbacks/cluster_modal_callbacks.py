@@ -167,15 +167,7 @@ class ClusterModalCallbacks:
             # ._cluster_customdata). Normalise it to the [snr, z, det, id] row the resolver
             # reads; older list rows still work. Without an ID the merged catalogue is
             # matched by RA/Dec.
-            raw = point.get("customdata")
-            if isinstance(raw, dict):
-                raw = [raw[k] for k in sorted(raw, key=int)]
-            if isinstance(raw, (int, float)) and not isinstance(raw, bool):
-                row = [None, None, None, raw]
-            elif isinstance(raw, (list, tuple)):
-                row = list(raw)
-            else:
-                row = []
+            row = self._cluster_click_row(point)
             point = dict(point, customdata=row)
 
             merged_record, resolution_note = self._resolve_merged_record_for_click(point, algorithm)
@@ -331,6 +323,29 @@ class ClusterModalCallbacks:
         """Tagged rows without ``record``."""
         key = self._record_identity(record)
         return [row for row in tagged_rows if self._record_identity(row) != key]
+
+    @staticmethod
+    def _cluster_click_row(point):
+        """A clicked cluster marker's customdata as the [snr, z, det, id] row the merged
+        record resolver reads. Markers carry only the cluster ID; older list rows still
+        work; without an ID the merged catalogue is matched by RA/Dec."""
+        raw = point.get("customdata") if isinstance(point, dict) else None
+        if isinstance(raw, dict):
+            raw = [raw[k] for k in sorted(raw, key=int)]
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            return [None, None, None, raw]
+        if isinstance(raw, (list, tuple)):
+            return list(raw)
+        return []
+
+    def _context_menu_record(self, payload, algorithm):
+        """Merged record of the cluster a right-click menu tag names (payload point)."""
+        point = (payload or {}).get("point") if isinstance(payload, dict) else None
+        if not isinstance(point, dict) or point.get("x") is None or point.get("y") is None:
+            return None
+        point = dict(point, customdata=self._cluster_click_row(point))
+        record, _note = self._resolve_merged_record_for_click(point, algorithm)
+        return record
 
     @staticmethod
     def _tag_from_trigger(trigger_id, selected_tag):
@@ -1115,33 +1130,40 @@ class ClusterModalCallbacks:
                 Input("tab-quick-tag-good", "n_clicks"),
                 Input("tab-quick-tag-bad", "n_clicks"),
                 Input("tab-quick-tag-dubious", "n_clicks"),
+                Input("cluster-context-tag", "data"),
             ],
             [
                 State("tab-tag-value", "value"),
                 State("tab-tag-dataset-label", "value"),
                 State("selected-cluster-merged-record", "data"),
                 State("tagged-clusters-store", "data"),
+                State("algorithm-dropdown", "value"),
             ],
             prevent_initial_call=True,
         )
         def tag_selected_cluster(
-            tag_clicks, good_clicks, bad_clicks, dubious_clicks,
-            selected_tag, dataset_label, selected_record, tagged_rows,
+            tag_clicks, good_clicks, bad_clicks, dubious_clicks, context_tag,
+            selected_tag, dataset_label, selected_record, tagged_rows, algorithm=None,
         ):
             """Tag the selected merged cluster as good/bad/dubious, or remove its tag.
 
             The quick-tag buttons (and their G/B/D keys) carry the tag themselves and
             toggle: pressing the cluster's current tag again removes it. "Add / update
-            tag" uses the panel's dropdown, where "None" removes the tag.
+            tag" uses the panel's dropdown, where "None" removes the tag. The right-click
+            menu on a map cluster names the cluster and the tag itself (no toggle); its
+            cluster is resolved here, not read from the selection, which may still be
+            updating.
             """
             ctx = callback_context
             if not ctx.triggered or not ctx.triggered[0]["value"]:
                 return dash.no_update, dash.no_update, dash.no_update, dash.no_update
+            trigger_id = ctx.triggered[0]["prop_id"].split(".")[0]
+            if trigger_id == "cluster-context-tag":
+                selected_record = self._context_menu_record(context_tag, algorithm)
+                selected_tag = (context_tag or {}).get("tag")
             tagged_rows = tagged_rows if isinstance(tagged_rows, list) else []
             current_tag = self._current_tag(tagged_rows, selected_record)
-            selected_tag = self._resolve_tag_action(
-                ctx.triggered[0]["prop_id"].split(".")[0], selected_tag, current_tag
-            )
+            selected_tag = self._resolve_tag_action(trigger_id, selected_tag, current_tag)
 
             if selected_record is None:
                 message = "No merged cluster was resolved for this click, so it can't be tagged."
