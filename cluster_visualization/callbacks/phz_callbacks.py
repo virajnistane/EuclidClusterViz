@@ -69,6 +69,8 @@ class PHZCallbacks:
 
         # Fallback attributes for backward compatibility
         self.current_catred_data = None
+        # What the Cluster data plots were last drawn from (skips identical redraws)
+        self._cluster_data_key_last = None
 
         self.setup_callbacks()
 
@@ -516,6 +518,32 @@ class PHZCallbacks:
     # Cluster Data sub-tab
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _view_bounds(view_store):
+        """(ra_min, ra_max, dec_min, dec_max) of the map area on screen, from
+        view-bounds-store; None when no zoom window is known (whole catalog shown)."""
+        view = (view_store or {}).get("view") if isinstance(view_store, dict) else None
+        if not isinstance(view, (list, tuple)) or len(view) != 4:
+            return None
+        try:
+            ra0, ra1, dec0, dec1 = (float(v) for v in view)
+        except (TypeError, ValueError):
+            return None
+        return min(ra0, ra1), max(ra0, ra1), min(dec0, dec1), max(dec0, dec1)
+
+    @staticmethod
+    def _cluster_data_key(view, algorithm, snr_pzwav, snr_amico, redshift, n_bins,
+                          upload_contents, upload_filename, rendered_meta):
+        """Everything the Cluster data plots depend on; equal keys draw equal plots."""
+        meta = rendered_meta if isinstance(rendered_meta, dict) else {}
+        as_tuple = lambda v: tuple(v) if isinstance(v, (list, tuple)) else v  # noqa: E731
+        return (
+            tuple(round(v, 6) for v in view) if view else None,
+            algorithm, as_tuple(snr_pzwav), as_tuple(snr_amico), as_tuple(redshift), n_bins,
+            upload_filename, len(upload_contents or ""),
+            meta.get("rendered_at"), meta.get("algorithm"),
+        )
+
     def _setup_cluster_data_callback(self):
         """Setup callback to populate Cluster Data sub-tab plots from the merged catalog."""
 
@@ -532,7 +560,9 @@ class PHZCallbacks:
                 Input("rendered-meta-store", "data"),
             ],
             [
-                State("cluster-plot", "figure"),
+                # The map area on screen, kept up to date by the viewport tracker. The
+                # figure's own layout ranges are not: zoom and pan never write them back
+                State("view-bounds-store", "data"),
                 State("algorithm-dropdown", "value"),
                 State("snr-range-slider-pzwav", "value"),
                 State("snr-range-slider-amico", "value"),
@@ -543,8 +573,8 @@ class PHZCallbacks:
             prevent_initial_call=True,
         )
         def update_cluster_data_plots(
-            active_tab, _refresh_clicks, n_bins, _rendered_meta,
-            cluster_figure, algorithm,
+            active_tab, _refresh_clicks, n_bins, rendered_meta,
+            view_store, algorithm,
             snr_range_pzwav, snr_range_amico, redshift_range,
             idcluster_upload_contents, idcluster_upload_filename,
         ):
@@ -553,6 +583,18 @@ class PHZCallbacks:
             triggered_id = ctx.triggered[0]["prop_id"].split(".")[0] if ctx.triggered else None
             if triggered_id in ("phz-inner-tabs", "rendered-meta-store") and active_tab != "phz-cluster-subtab":
                 return dash.no_update, dash.no_update
+
+            # A render or an options change fires this twice (the store and the sub-tab
+            # switch from the reset p(z) plot), and map clicks re-select the sub-tab: redraw
+            # only when something the plots show has changed. Refresh always redraws.
+            view = self._view_bounds(view_store)
+            key = self._cluster_data_key(
+                view, algorithm, snr_range_pzwav, snr_range_amico, redshift_range, n_bins,
+                idcluster_upload_contents, idcluster_upload_filename, rendered_meta,
+            )
+            if triggered_id != "phz-cluster-refresh-btn" and key == getattr(self, "_cluster_data_key_last", None):
+                return dash.no_update, dash.no_update
+            self._cluster_data_key_last = key
 
             n_bins = int(n_bins) if n_bins else 40
 
@@ -611,20 +653,8 @@ class PHZCallbacks:
                         logger.warning("Cluster data: ID filter skipped, ID_UNIQUE_CLUSTER not present")
 
                 # ---- Viewport filter ----
-                ra_range = None
-                dec_range = None
-                if cluster_figure:
-                    layout = cluster_figure.get("layout", {})
-                    xaxis = layout.get("xaxis", {})
-                    yaxis = layout.get("yaxis", {})
-                    ra_range = xaxis.get("range")
-                    dec_range = yaxis.get("range")
-
-                if ra_range and dec_range:
-                    ra_min = min(ra_range)
-                    ra_max = max(ra_range)
-                    dec_min = min(dec_range)
-                    dec_max = max(dec_range)
+                if view is not None:
+                    ra_min, ra_max, dec_min, dec_max = view
                     in_vp = (
                         (filtered["RIGHT_ASCENSION_CLUSTER"] >= ra_min)
                         & (filtered["RIGHT_ASCENSION_CLUSTER"] <= ra_max)
@@ -636,13 +666,14 @@ class PHZCallbacks:
                         f"RA [{ra_min:.2f}, {ra_max:.2f}], "
                         f"Dec [{dec_min:.2f}, {dec_max:.2f}]"
                     )
-                    logger.info(
+                    logger.debug(
                         f"Cluster data: {len(viewport_data)}/{len(filtered)} clusters in {viewport_label}"
                     )
                 else:
+                    # No zoom window (whole catalog shown, or zoom reset)
                     viewport_data = filtered
                     viewport_label = "full sky"
-                    logger.info(f"Cluster data: all {len(filtered)} clusters (no viewport)")
+                    logger.debug(f"Cluster data: all {len(filtered)} clusters (no viewport)")
 
                 if len(viewport_data) == 0:
                     msg = "No clusters in current viewport"
