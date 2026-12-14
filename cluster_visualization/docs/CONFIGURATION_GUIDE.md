@@ -87,6 +87,19 @@ catred_fileinfo_csv = catred_fileinfo.csv
 catred_polygons_pkl = catred_polygons_by_tileid.pkl
 ```
 
+The file-info CSVs (one row per MER tile: XML, FITS, dataset release, creation date)
+can be written for any product with `scripts/make_fileinfo_csv.py`, e.g.
+`python cluster_visualization/scripts/make_fileinfo_csv.py --product_dir <TR1_downloads>/DpdHealpixInfoMapVMPZ_GalaxyNumberDensity`.
+The product type defaults to the directory name (`DpdLE3clFullInputCat`,
+`DpdHealpixEffectiveCoverageVMPZ`, `DpdHealpixInfoMapVMPZ_<InformationMapType>`, …);
+the CSV goes next to the XMLs under the usual name (`catred_fileinfo.csv`,
+`effcovmask_fileinfo.csv`, `infomap_galdens_fileinfo.csv`, …) unless `--csv_file_path`
+is given, and an existing CSV is only replaced with `--overwrite`. Add tile centres with
+`--add_mertile_radec_center --mertile_definition_dir_path <DpdMerTile>`. The columns are
+those of the loader's CSVs, plus `purpose`, `product_type`, `nside_work`,
+`information_map_type` when present; older duplicates of a tile in the same release go
+to `<csv>_with_duplicates.csv`.
+
 #### `[view]` - Sky Map and Globe
 
 How much of a large catalog is sent to the browser, and when the globe and the
