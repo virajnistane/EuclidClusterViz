@@ -322,6 +322,31 @@ If the directory is missing or empty, `_load_local_mosaic_fits_data` in
 
 ---
 
+## PHZ Analysis
+
+See [GALAXY_Z_HISTOGRAM_GUIDE.md](GALAXY_Z_HISTOGRAM_GUIDE.md) for the Galaxy z
+sub-tab.
+
+### Galaxy z histogram is empty / has no Z_CLUSTER line
+
+The panel shows "No CATRED galaxies or members in view." when it has nothing to
+count. Check:
+
+- CATRED is not rendered: zoom in and render it, or load a CATRED box / show a
+  cluster's members (Cluster Tools).
+- The points are outside the current view: only galaxies inside the map's
+  current ranges are counted.
+- The set is hidden in the map legend: hidden sets are left out.
+- No Z_CLUSTER line: no cluster is selected, or the selected cluster has no
+  finite Z_CLUSTER.
+
+### Galaxy z histogram doesn't update
+
+It is redrawn only while the Galaxy z sub-tab is shown. Switch to it; it then
+catches up with the current view, legend and selection.
+
+---
+
 ## Galaxy Catalogs
 
 See [GALAXY_CATALOGS_GUIDE.md](GALAXY_CATALOGS_GUIDE.md) for how catalogs work.

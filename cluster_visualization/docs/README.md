@@ -177,7 +177,7 @@ The same tasks are available through `make` (run `make` for the list):
 - **Large Catalogs**: The sky map sends only the clusters around the current view and switches to a density map when the visible area holds too many
 - **Browse Mode**: A header switch opens a sortable, paged table of every cluster that passes the applied filters (whole sky). Picking a row, ◀ / ▶ or `j` / `l` selects the cluster as a left click would and zooms to it in the current view ([guide](BROWSE_MODE_GUIDE.md))
 - **External Catalogs**: Add any galaxy catalog (NED spec-z, Euclid spec-z, other surveys) or cluster catalog (SPT, Planck, ACT, eROSITA, redMaPPer…) from a path on the cluster by mapping its columns; galaxies get CATRED matches by OBJECT_ID or position and their spec-z on the p(z) plot; clusters are cross-matched with the Euclid clusters (radius and Δz/(1+z)), linked on the map and listed in the cluster card; a "with / without a match" cluster filter covers both ([guide](GALAXY_CATALOGS_GUIDE.md))
-- **PHZ Analysis**: Interactive photometric redshift probability distribution plots with improved click detection; the Galaxy z sub-tab histograms the PHZ_MEDIAN of the CATRED galaxies and members in view, with the selected cluster's Z_CLUSTER as a dashed line
+- **PHZ Analysis**: Interactive photometric redshift probability distribution plots with improved click detection; the Galaxy z sub-tab histograms the PHZ_MEDIAN of the CATRED galaxies and members in view, with the selected cluster's Z_CLUSTER as a dashed line ([guide](GALAXY_Z_HISTOGRAM_GUIDE.md))
 
 ### 🎨 **Cluster Analysis Tools**
 - **Cutout Generation**: Create MER mosaic cutouts centered on selected clusters; opacity and colour scale restyle the cutout live in the browser
@@ -1036,6 +1036,7 @@ Detailed guides for specific features are available in the `docs/` directory:
 | [`COLOR_HIPS_PIPELINE.md`](COLOR_HIPS_PIPELINE.md) | Building the local Euclid MER colour HiPS: colour tiles, pieces, Slurm batches, hipsgen logs |
 | [`VIEW_MODE_SWITCHING_GUIDE.md`](VIEW_MODE_SWITCHING_GUIDE.md) | Standard, Globe and Aladin view modes; globe ↔ map handoff |
 | [`BROWSE_MODE_GUIDE.md`](BROWSE_MODE_GUIDE.md) | Browse mode: sortable table of the filtered clusters, stepping with j / l, zoom per view |
+| [`GALAXY_Z_HISTOGRAM_GUIDE.md`](GALAXY_Z_HISTOGRAM_GUIDE.md) | PHZ Analysis → Galaxy z: PHZ_MEDIAN histogram of the galaxies in view, Z_CLUSTER line |
 | [`MOSAIC_RENDERING_UPGRADE.md`](MOSAIC_RENDERING_UPGRADE.md) | Mosaic rendering pipeline, RA/Dec resampling and `local_fits` default source |
 | [`VIEWPORT_OPTIMIZATION.md`](VIEWPORT_OPTIMIZATION.md) | Cluster culling, density map, CATRED clipping |
 | [`DISK_CACHING_IMPLEMENTATION.md`](DISK_CACHING_IMPLEMENTATION.md) | Parquet catalog and members caches, clearing the cache |

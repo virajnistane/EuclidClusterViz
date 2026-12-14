@@ -140,6 +140,11 @@ the result.
 
 Switching a catalog off also removes its matches.
 
+External galaxy-catalog markers and the "CATRED near <catalog>" markers are not
+counted in the PHZ Analysis **Galaxy z** histogram, which covers only the CATRED
+render, CATRED box and cluster members (see
+[GALAXY_Z_HISTOGRAM_GUIDE.md](GALAXY_Z_HISTOGRAM_GUIDE.md)).
+
 ### p(z) with the spec-z
 
 Click a matched source: the PHZ Analysis tab shows its photometric p(z) with the

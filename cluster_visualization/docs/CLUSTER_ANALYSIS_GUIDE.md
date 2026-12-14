@@ -82,6 +82,8 @@ Load high-resolution catalog data (CATRED) in a box around the selected cluster.
 - Masked mode applies effective coverage thresholding
 - Traces are named 'CATRED {mode} - Boxed' for identification
 - Click individual CATRED points to view PHZ probability distributions
+- Box galaxies in view are counted as "CATRED box" in the PHZ Analysis →
+  **Galaxy z** histogram
 - Data persists across zoom/pan operations
 
 ### 3. **Mask Cutouts**
@@ -131,7 +133,9 @@ built by the **same mechanism as the sidebar's viewport mask** (Mask section →
 3. Load CATRED box for photometric analysis
 4. Generate mask cutout to check coverage
 5. Click CATRED points to view PHZ distributions
-6. Use trace management to show/hide layers as needed
+6. Open PHZ Analysis → **Galaxy z** to compare the PHZ_MEDIAN distribution in
+   view with the cluster's Z_CLUSTER
+7. Use trace management to show/hide layers as needed
 
 ### **Comparative Analysis**
 1. Select first cluster, generate all three analysis types
@@ -246,7 +250,10 @@ Bottom → Top:
 ## Integration with Other Features
 
 ### **PHZ Analysis**
-- Click CATRED box points to view photometric redshift PDFs
+- The PHZ Analysis tab has three sub-tabs: **CATRED source**, **Galaxy z** and
+  **Cluster data**
+- Click CATRED box points to view photometric redshift PDFs; the click opens the
+  CATRED source sub-tab
 - PHZ plot updates automatically with point information
 - Uses `pointNumber` for accurate point identification
 - Works for global CATRED, CATRED box and Members traces, including after
@@ -254,6 +261,17 @@ Bottom → Top:
   clicked trace)
 - Clicks on cluster markers open the cluster details only; they do not switch
   to the p(z) tab
+- After a render that resets the p(z) plot, the panel moves to Cluster data only
+  if the CATRED source sub-tab was open; Galaxy z or Cluster data stays open
+- **Galaxy z** sub-tab: a histogram of PHZ_MEDIAN for the galaxies on the map in
+  the current view, one set each for "CATRED MER tiles", "CATRED box" and
+  "Members (ID n)", with a dashed red line at the selected cluster's Z_CLUSTER.
+  "Bins:" slider (10–100, default 40) and "Log y" switch. It follows pan/zoom,
+  legend toggles and new renders, and is computed in the browser. See
+  [GALAXY_Z_HISTOGRAM_GUIDE.md](GALAXY_Z_HISTOGRAM_GUIDE.md)
+- Hovering a member marker shows its PHZ_MEDIAN next to PMEM ZP / PMEM RS. The
+  members filter (PMEM / magnitude / radius) keeps each member's PHZ_MEDIAN, so
+  the members histogram matches the filtered markers
 
 ### **Main Plot Filtering**
 - SNR and redshift filters apply to cluster selection

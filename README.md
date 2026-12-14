@@ -114,8 +114,8 @@ Add the following to `~/.ssh/config` on your **local machine**, replacing the pl
 
 ```
 Host ecv-ccin2p3                     # or any other alias
-  HostName <cluster-hostname>        # e.g. cca.in2p3.fr
-  User <your-username>               # e.g. vnistane
+  HostName cca.in2p3.fr              # or your cluster hostname
+  User <YOUR-USERNAME>               # e.g. vnistane
   IdentityFile ~/.ssh/id_rsa         # path to your SSH key (omit if using password)
   ForwardX11 yes
   RequestTTY yes
@@ -241,7 +241,7 @@ The setup script registers Bash completion for `launch.sh` in `~/.bashrc`. Open 
 - **Large Catalogs**: The sky map sends only the clusters around the current view and switches to a density map when the visible area holds too many
 - **Browse Mode**: A header switch opens a sortable, paged table of every cluster that passes the applied filters (whole sky). Picking a row, ◀ / ▶ or `j` / `l` selects the cluster as a left click would and zooms to it in the current view ([guide](cluster_visualization/docs/BROWSE_MODE_GUIDE.md))
 - **External Catalogs**: Add any galaxy catalog (NED spec-z, Euclid spec-z, other surveys) or cluster catalog (SPT, Planck, ACT, eROSITA, redMaPPer…) from a path on the cluster by mapping its columns; galaxies get CATRED matches by OBJECT_ID or position and their spec-z on the p(z) plot; clusters are cross-matched with the Euclid clusters (radius and Δz/(1+z)), linked on the map and listed in the cluster card; a "with / without a match" cluster filter covers both ([guide](cluster_visualization/docs/GALAXY_CATALOGS_GUIDE.md))
-- **PHZ Analysis**: Interactive photometric redshift probability distribution plots with improved click detection, a Galaxy z sub-tab (PHZ_MEDIAN histogram of the CATRED galaxies and members in view, with the selected cluster's Z_CLUSTER) and a cluster-data sub-tab that follows algorithm, viewport, SNR, redshift, and uploaded ID filters
+- **PHZ Analysis**: Interactive photometric redshift probability distribution plots with improved click detection, a Galaxy z sub-tab (PHZ_MEDIAN histogram of the CATRED galaxies and members in view, with the selected cluster's Z_CLUSTER; [guide](cluster_visualization/docs/GALAXY_Z_HISTOGRAM_GUIDE.md)) and a cluster-data sub-tab that follows algorithm, viewport, SNR, redshift, and uploaded ID filters
 
 ### 🎨 **Cluster Analysis Tools**
 - **Cutout Generation**: Create MER mosaic cutouts centered on selected clusters; opacity and colour scale restyle the cutout live in the browser
@@ -470,7 +470,7 @@ Interactive cluster-specific analysis:
 
 #### **PHZ Analysis**
 - 📈 **PHZ_PDF Viewer**: Click CATRED points to inspect photometric redshift probability distributions
-- 🌌 **Galaxy z Sub-tab**: Histogram of PHZ_MEDIAN for the galaxies on the map in the current view (CATRED MER-tile render, CATRED box, cluster members; one overlaid histogram each, shared bins, counts). Follows pans, zooms, legend toggles and the CATRED coverage threshold; the selected cluster's Z_CLUSTER is a dashed line (none when no cluster is selected). Bins slider and log-y switch
+- 🌌 **Galaxy z Sub-tab**: Histogram of PHZ_MEDIAN for the galaxies on the map in the current view (CATRED MER-tile render, CATRED box, cluster members; one overlaid histogram each, shared bins, counts). Follows pans, zooms, legend toggles and the CATRED coverage threshold; the selected cluster's Z_CLUSTER is a dashed line (none when no cluster is selected). Bins slider and log-y switch ([guide](cluster_visualization/docs/GALAXY_Z_HISTOGRAM_GUIDE.md))
 - 📊 **Cluster Data Sub-tab**: Histogram and SNR-vs-redshift views are generated from the merged catalog after applying the current algorithm, viewport, SNR, redshift, and uploaded cluster-ID filters
 - 🔁 **Manual Refresh**: Use the cluster-data Refresh button, switch to the sub-tab, or change the bins slider to recompute the PHZ cluster-data plots
 
@@ -1284,6 +1284,7 @@ For in-depth documentation on specific features and recent improvements, see the
 - **[Tile Caching & CL-tile Controls](cluster_visualization/docs/TILE_CACHING_AND_CONTROLS.md)** — Tile definition caching (30-40% faster renders), toggle control for MER polygons and tile colors
 - **[Zoom-Based Oval Rendering](cluster_visualization/docs/ZOOM_BASED_OVAL_RENDERING.md)** — Matched cluster rendering with viewport zoom indicator, performance characteristics
 - **[Cluster Analysis Guide](cluster_visualization/docs/CLUSTER_ANALYSIS_GUIDE.md)** — Cutouts, CATRED boxes, mask overlays, trace management
+- **[Galaxy z Histogram](cluster_visualization/docs/GALAXY_Z_HISTOGRAM_GUIDE.md)** — PHZ_MEDIAN histogram of the galaxies in view with the selected cluster's Z_CLUSTER
 - **[Configuration Guide](cluster_visualization/docs/CONFIGURATION_GUIDE.md)** — Setup and configuration options, including the `[view]` section
 - **[View Modes](cluster_visualization/docs/VIEW_MODE_SWITCHING_GUIDE.md)** — Standard, Globe and Aladin views, globe ↔ map handoff
 - **[Viewport Optimization](cluster_visualization/docs/VIEWPORT_OPTIMIZATION.md)** — Cluster culling, density map, CATRED clipping

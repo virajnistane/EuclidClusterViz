@@ -100,6 +100,7 @@ All methods provide comprehensive visualization with:
   selected there is no line.
 
 Nothing is plotted until CATRED is rendered (zoom in) or a cluster's members are shown.
+See the [Galaxy z Histogram Guide](GALAXY_Z_HISTOGRAM_GUIDE.md).
 
 ### External Catalogs
 
@@ -172,6 +173,7 @@ For in-depth information on specific features:
 - **[Zoom-Based Oval Rendering](ZOOM_BASED_OVAL_RENDERING.md)** - Matched cluster rendering with viewport indicator
 - **[View Modes](VIEW_MODE_SWITCHING_GUIDE.md)** - Standard, Globe and Aladin views
 - **[Browse Mode](BROWSE_MODE_GUIDE.md)** - Sortable table of the filtered clusters; step through them with j / l
+- **[Galaxy z Histogram](GALAXY_Z_HISTOGRAM_GUIDE.md)** - PHZ_MEDIAN of the CATRED galaxies and members in view, with the selected cluster's Z_CLUSTER
 - **[Viewport Optimization](VIEWPORT_OPTIMIZATION.md)** - Cluster culling, density map, CATRED clipping
 - **[Disk Caching](DISK_CACHING_IMPLEMENTATION.md)** - Parquet catalog and members caches
 - **[Remote Access](https://github.com/virajnistane/EuclidClusterViz/blob/main/README.md#quick-remote-access-setup)** - SSH port forwarding setup

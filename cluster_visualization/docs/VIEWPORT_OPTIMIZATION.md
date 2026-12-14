@@ -191,6 +191,7 @@ The user observes the following behaviour differences compared to a naive full-s
 - **Initial page load**: cluster catalog tiles load at normal speed; no CATRED data appears until the user zooms in and presses the render button.
 - **CATRED render**: only sources from tiles intersecting the current 2° × 2° (or smaller) window are serialized and sent to the browser. For a typical zoom window this is tens of thousands of sources rather than tens of millions.
 - **Pan/zoom after first render**: the figure re-renders with the existing CATRED trace in place (existing traces are extracted from the current figure and re-injected via `_extract_existing_catred_traces`). A new render button click is required only if the user wants sources from newly visible tiles.
+- **Galaxy z histogram** (PHZ Analysis tab): computed in the browser from the live map's axis ranges and the drawn CATRED / box / member points, so pan/zoom causes no server work for it. It is redrawn only while its sub-tab is shown (see [GALAXY_Z_HISTOGRAM_GUIDE.md](GALAXY_Z_HISTOGRAM_GUIDE.md)).
 - **Subsequent application launches**: `DataLoader` loads merged catalogs and tile rows from the disk cache (`~/.cache/clusterviz/`, Parquet; see [DISK_CACHING_IMPLEMENTATION.md](DISK_CACHING_IMPLEMENTATION.md)) rather than re-reading FITS files.
 - **Mask overlay**: the HEALPix footprint is computed on the server for only the pixels that fall inside the current viewport (`_get_mask_footprint_in_viewport`), keeping the trace payload small even for high-resolution masks.
 
