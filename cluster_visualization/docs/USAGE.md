@@ -56,7 +56,7 @@
 | CL-tile Information Toggle | ✅ **NEW** | Color clusters by tile; optionally show MER tile polygons |
 | Interactive Controls | ✅ **Working** | Zoom, pan, aspect ratio, size adjustment |
 | Performance Optimization | ✅ **Working** | Client-side filtering, tile caching, smart rendering |
-| Viewport Zoom Indicator | ✅ **NEW** | Real-time zoom level display with rendering guidance |
+| Matched-cluster ovals | ✅ **NEW** | Need both catalogs (hint under the switch); ovals follow pans and zooms |
 
 ## 🚀 Immediate Solution
 
@@ -146,17 +146,9 @@ Located in the **Merged Clusters** section:
 - When disabled: clusters use flat algorithm colors (PZWAV: royal blue, AMICO: tomato) and hover shows `Cluster (PZWAV)` without tile suffix
 - **Tile Definition Caching**: Tile metadata is cached in memory after first load to eliminate repeated JSON file reads
 
-### Viewport Zoom Indicator
+### Matched Clusters
 
-Real-time indicator in the **Matched Clusters** section shows current zoom level and rendering readiness:
-
-| State | Display | Meaning |
-|-------|---------|---------|
-| Ready | ✓ 2.1° × 1.8° — ready to render ovals | < 5° max dimension; safe to render |
-| Caution | ⚠ 8.3° × 6.1° — zoom in for fewer ovals | 5–15° max dimension; slow but possible |
-| Too Wide | ✗ 42.0° × 35.0° — too wide, zoom in first | > 15° max dimension; will limit to 2000 ovals |
-
-Updates in real-time as you zoom/pan, no server calls needed.
+The **Show matched clusters (CAT-CL)** switch in Filters draws an oval around each matched PZWAV–AMICO pair. It needs both catalogs: set the Detection algorithm to **PZWAV and AMICO** (the hint under the switch says so while it is disabled). Press **Apply filters** to show or hide the ovals; after that they follow the map as you pan and zoom. See [Zoom-Based Oval Rendering](ZOOM_BASED_OVAL_RENDERING.md).
 
 ## 📖 Detailed Feature Guides
 

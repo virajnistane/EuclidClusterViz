@@ -10,46 +10,20 @@ The matched cluster oval feature now uses **zoom-based rendering** to prevent pe
 
 ### Workflow
 
-1. **Select "PZWAV and AMICO"** in the Catalog section's algorithm dropdown and render
-2. **Zoom into region of interest** (pan/zoom on the plot)
-3. **Turn on "Show matched clusters"** in the Filters section (it shows a "Not applied" tag)
-4. **Click Apply filters** at the bottom of the Filters section
-5. **Ovals appear only for matches in viewport!**
+1. **Select "PZWAV and AMICO"** in the Catalog section's algorithm dropdown and render. The switch needs both catalogs: with PZWAV or AMICO alone it is disabled, and the hint under it reads *"Needs both catalogs: set Detection algorithm to PZWAV and AMICO."*
+2. **Turn on "Show matched clusters"** in the Filters section (it shows a "Not applied" tag)
+3. **Click Apply filters** at the bottom of the Filters section
+4. **Pan and zoom freely**: the ovals follow the map
 
-### Re-rendering
+### Ovals follow the view
 
-- Ovals are **not automatically updated** when you pan/zoom
-- This prevents constant re-rendering and maintains performance
-- After panning or zooming with no filter change, click the main **Re-render** button to redraw ovals for the new viewport (Apply filters stays disabled when no filter changed)
-- If you also changed a filter, **Apply filters** redraws the ovals for the current viewport
+The ovals are built from the same rows as the cluster markers (`TraceCreator._matched_pair_trace`, called from `create_cluster_traces`), so they cover the same area:
 
-### Viewport Zoom Indicator
+- **Large catalogs** (more than `[view] cull_min_clusters` clusters): only the clusters in and around the view are sent (viewport culling, up to one view width of margin on each side). When a pan or zoom leaves that area, the viewport patch sends the clusters, and the ovals, of the new area.
+- **Small catalogs**: every cluster is sent once, so every matched pair has its oval and no request is needed while panning or zooming.
+- At most `MAX_OVALS` (20,000) ovals are drawn, the highest-SNR pairs first.
 
-The sidebar displays a real-time **zoom level indicator** under the "Show matched clusters" switch that shows:
-
-**Ready State** (Green ✓)
-```
-✓ 2.1° × 1.8° — ovals draw on Apply filters
-```
-- Maximum dimension < 5°
-- Safe to render matched clusters
-
-**Caution State** (Orange ⚠)
-```
-⚠ 8.3° × 6.1° — zoom in for fewer ovals
-```
-- Maximum dimension 5–15°
-- Can render, but may create many ovals (slow)
-- Recommended to zoom in further for fewer, clearer ovals
-
-**Too Wide State** (Red ✗)
-```
-✗ 42.0° × 35.0° — too wide, zoom in first
-```
-- Maximum dimension > 15°
-- Will attempt to render 2000+ ovals
-- System will warn and limit to top 2000 by SNR
-- Zoom in first to keep ovals below 500
+Before this change the ovals were cut to the window of the *last relayout event* and only redrawn on Apply filters / Re-render, so they went missing after a pan. The old "Viewport Zoom Indicator" under the switch (which told you to zoom in before applying) is gone; the hint under the switch now says the switch needs both catalogs, or, when enabled, that the ovals follow the map.
 
 ---
 
@@ -78,7 +52,7 @@ Result: Smooth, responsive interaction
 ```
 User view: Full sky (RA: 0-360°, Dec: -90 to +90°)
 Clusters in view: 40,727
-Action: System shows warning + limits to top 2000 by SNR
+Action: limited to the top 20,000 pairs by SNR (MAX_OVALS)
 Message: "⚠️ 40727 pairs in viewport is still too many!"
          "💡 Tip: Zoom in further or apply filters"
 ```
@@ -159,7 +133,7 @@ Watch terminal output:
    💡 Tip: Zoom in further or apply SNR/redshift filters
 ```
 - Viewport still has too many clusters
-- Auto-filters to top 2000 by SNR
+- Limited to the top 20,000 pairs by SNR (MAX_OVALS)
 - Suggests zooming in more
 
 **Successful rendering:**
@@ -286,7 +260,7 @@ Watch terminal output:
 
 **Key Benefits:**
 1. ✅ No more hanging/crashing with large datasets
-2. ✅ User controls when ovals are rendered (Apply filters / Re-render)
+2. ✅ Ovals follow the view: rebuilt with the clusters on each viewport patch
 3. ✅ Only shows relevant ovals for current view
 4. ✅ Clear feedback about what's being shown
 5. ✅ Encourages focused, detailed exploration

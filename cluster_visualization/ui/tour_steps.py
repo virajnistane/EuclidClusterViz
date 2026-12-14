@@ -122,8 +122,8 @@ TOUR_STEPS = {
          "body": "Upload a .txt, .csv or .dat file with one cluster ID per line (column 0 for .dat) "
                  "to show only those clusters. The line below confirms how many IDs were read; Clear removes the list."},
         {"element": _group("matching-clusters-switch"), "title": "Matched clusters",
-         "body": "With PZWAV and AMICO selected, draws ovals around matched pairs in the current view. "
-                 "The hint below tells you when the view is small enough; zoom in first."},
+         "body": "Needs both catalogs: with PZWAV and AMICO selected, draws ovals around matched pairs. "
+                 "The ovals follow the map as you pan and zoom; press Apply filters to show or hide them."},
         {"element": "#apply-filters-button", "title": "Apply filters", "side": "top",
          "body": "Every filter above takes effect only when you press this. It stays disabled until "
                  "the first render and while the plot already matches your filters."},

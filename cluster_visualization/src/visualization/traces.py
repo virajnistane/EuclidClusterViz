@@ -1380,13 +1380,12 @@ class TraceCreator:
         if len(pzwav_data) == 0 or len(amico_data) == 0:
             return None
 
-        # Only clusters with a cross-match ID can be paired
+        # Only clusters with a cross-match ID can be paired. No view filter here: the rows
+        # are already those sent to the browser (viewport culling with its margin, or the
+        # whole catalog when small), so the ovals cover the same area as the markers and
+        # follow pans and zooms with them. (relayout_data, the last relayout event, was a
+        # stale or partial view: ovals went missing after panning.)
         p = pzwav_data[np.isfinite(np.asarray(pzwav_data["CROSS_ID_CLUSTER"], dtype=float))]
-        if relayout_data and "xaxis.range[0]" in relayout_data:
-            ra_lo, ra_hi = sorted((relayout_data.get("xaxis.range[0]", 0), relayout_data.get("xaxis.range[1]", 360)))
-            dec_lo, dec_hi = sorted((relayout_data.get("yaxis.range[0]", -90), relayout_data.get("yaxis.range[1]", 90)))
-            ra, dec = p["RIGHT_ASCENSION_CLUSTER"], p["DECLINATION_CLUSTER"]
-            p = p[(ra >= ra_lo) & (ra <= ra_hi) & (dec >= dec_lo) & (dec <= dec_hi)]
         if len(p) == 0:
             return None
 

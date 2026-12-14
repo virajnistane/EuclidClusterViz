@@ -17,6 +17,15 @@ NO_FILTER_CATALOG_HELP = (
     "section), to filter by it."
 )
 
+# Help under the matched-clusters switch: it pairs PZWAV and AMICO detections, so it
+# needs both catalogs loaded (callbacks/ui_callbacks.py toggle_matching_clusters_switch)
+MATCHING_NEEDS_BOTH_HINT = (
+    "Needs both catalogs: set Detection algorithm to PZWAV and AMICO."
+)
+MATCHING_READY_HINT = (
+    "Ovals mark matched PZWAV–AMICO pairs and follow the map as you pan and zoom."
+)
+
 
 def _group_label(text, html_for=None):
     """Heading for one control group (a filter or a setting)."""
@@ -327,7 +336,9 @@ class SidebarSections:
 
     @staticmethod
     def create_cluster_matching_section():
-        """Matched-cluster ovals, drawn for the zoom window at the next Apply"""
+        """Matched-cluster ovals (PZWAV <-> AMICO pairs); they follow the view as it moves.
+        The hint below says the switch needs both catalogs (callbacks/ui_callbacks.py
+        toggle_matching_clusters_switch updates it with the algorithm)."""
         return html.Div(
             [
                 _group_label("Matched clusters"),
@@ -339,8 +350,8 @@ class SidebarSections:
                 ),
                 _pending_tag("matching-clusters-switch"),
                 html.Small(
-                    "Zoom in, then press Apply filters",
-                    id="viewport-zoom-indicator",
+                    MATCHING_NEEDS_BOTH_HINT,
+                    id="matching-clusters-help",
                     className="control-help",
                 ),
             ],

@@ -969,7 +969,7 @@ The application now supports independent control of multiple overlay layers:
 ### **May 2026: Performance & UX Enhancements**
 - ✅ **CL-tile Information Toggle**: New sidebar control to toggle tile-based coloring and MER tile polygon rendering
 - ✅ **Tile Definition Caching**: In-memory caching of tile metadata JSON to eliminate repeated disk I/O (33% reduction in render time for initial zoom)
-- ✅ **Viewport Zoom Indicator**: Real-time zoom level display with 3-state rendering guidance (ready/caution/too-wide) for matched clusters
+- ✅ **Matched-cluster ovals**: The switch's hint says it needs both catalogs (PZWAV and AMICO); the ovals follow the map as you pan and zoom
 - ✅ **Optimized Polygon Rendering**: Conditional MER tile polygon rendering via `show_mer_tiles and show_cltile_info` logic
 - ✅ **Smart Fallback Colors**: Algorithm-specific cluster colors (royalblue/tomato) when tile coloring is disabled
 - ✅ **Conditional Hovertemplates**: Dynamic hover text with optional tile ID suffix based on toggle state

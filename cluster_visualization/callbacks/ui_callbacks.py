@@ -9,6 +9,7 @@ import glob
 from dash import Input, Output, State, html, dash, ALL, callback_context
 
 from cluster_visualization.ui.data_controls import ALADIN_SURVEY_OPTIONS, COLOR_HIPS_OPTION
+from cluster_visualization.ui.sidebar_sections import MATCHING_NEEDS_BOTH_HINT, MATCHING_READY_HINT
 from cluster_visualization.ui.tour_steps import EXTRA_TOURS, SECTION_ORDER, TOUR_STEPS
 import dash_bootstrap_components as dbc
 import base64
@@ -856,15 +857,19 @@ class UICallbacks:
                 return shown, f"Could not read {upload_filename}: {error}. Check it has one ID per line."
 
         @self.app.callback(
-            Output("matching-clusters-switch", "disabled"),
+            [
+                Output("matching-clusters-switch", "disabled"),
+                Output("matching-clusters-help", "children"),
+            ],
             [Input("algorithm-dropdown", "value")],
             prevent_initial_call=False,
         )
         def toggle_matching_clusters_switch(algorithm):
-            """Enable matching-clusters-switch only when algorithm is BOTH"""
+            """Enable matching-clusters-switch only when algorithm is BOTH; the hint below it
+            says it needs both catalogs (or, when enabled, what the ovals show)"""
             is_disabled = algorithm != "BOTH"
             logger.debug(f"Algorithm {algorithm}: matching switch disabled={is_disabled}")
-            return is_disabled
+            return is_disabled, (MATCHING_NEEDS_BOTH_HINT if is_disabled else MATCHING_READY_HINT)
 
         @self.app.callback(
             [
