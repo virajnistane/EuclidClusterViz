@@ -2398,7 +2398,7 @@ class ClusterModalCallbacks:
             return base
 
         cos_dec = math.cos(math.radians(float(dec))) or 1.0
-        for key, color in [("RADIUS_ZP", "#FF8C00"), ("RADIUS_RS", "#00BFFF")]:
+        for key, color, label in [("RADIUS_ZP", "#FF8C00", "Radius ZP"), ("RADIUS_RS", "#00BFFF", "Radius RS")]:
             v = rec.get(key)
             if v is None:
                 continue
@@ -2416,6 +2416,9 @@ class ClusterModalCallbacks:
                 line=dict(color=color, width=1.5, dash="dash"),
                 fillcolor="rgba(0,0,0,0)",
                 layer="above",
+                # Legend entry (Plotly >= 5.15 shapes); a click on it hides the circle
+                name=f"{label} ({fv:.2f}′)",
+                showlegend=True,
             ))
         return base
 
