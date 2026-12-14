@@ -286,7 +286,7 @@ class TabContent:
             dbc.Switch(
                 id="tab-members-mag-filter-switch",
                 label="Magnitude limit (H★ band)",
-                value=True,
+                value=False,
                 className="mb-0",
             ),
             _pending("tab-members-mag-filter-switch"),

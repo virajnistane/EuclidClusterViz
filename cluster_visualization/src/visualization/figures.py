@@ -40,6 +40,19 @@ def wrap_hint(text: str, width: int = 38) -> str:
     return "<br>".join(textwrap.wrap(text, width)) or text
 
 
+def scaleratio_for_dec(dec: float) -> float:
+    """x/y scale ratio of the fixed-aspect map at declination ``dec`` (degrees):
+    1° of RA spans cos(dec)° of arc. The browser uses the same formula
+    (ui/cluster_context_menu.js cvScaleRatio)."""
+    try:
+        ratio = float(np.cos(np.deg2rad(float(dec))))
+    except (TypeError, ValueError):
+        return 1.0
+    if not np.isfinite(ratio):
+        return 1.0
+    return max(ratio, 1e-3)  # guard against pole singularity
+
+
 class FigureManager:
     """Handles Plotly figure configuration and layout management."""
 
@@ -220,16 +233,18 @@ class FigureManager:
             # Equal aspect ratio with cos(dec) correction:
             # 1° RA ≈ cos(dec)° of arc, so scaleratio must be cos(dec) to avoid
             # distorting the sky geometry at non-equatorial declinations.
-            scaleratio = float(np.cos(np.deg2rad(dec_center)))
-            scaleratio = max(scaleratio, 1e-3)  # guard against pole singularity
+            # The ratio follows the Dec of the view as it moves (preserve_zoom_state, the
+            # viewport patch, the map's settle step and Zoom to cluster). constrain="range":
+            # when ranges and ratio disagree Plotly widens a range, rather than shrinking
+            # the plot area ("domain")
             xaxis_config = dict(
                 scaleanchor="y",
-                scaleratio=scaleratio,
-                constrain="domain",
+                scaleratio=scaleratio_for_dec(dec_center),
+                constrain="range",
                 visible=visible,
                 autorange="reversed",  # Reverse RA axis for astronomy convention
             )
-            yaxis_config = dict(constrain="domain", visible=visible)  # type: ignore
+            yaxis_config = dict(constrain="range", visible=visible)  # type: ignore
 
         return xaxis_config, yaxis_config
 
@@ -262,6 +277,20 @@ class FigureManager:
         elif current_figure:
             # Fallback: extract zoom from current figure
             self._extract_and_apply_zoom_from_figure(fig, current_figure)
+        self.match_scaleratio_to_view(fig)
+
+    @staticmethod
+    def match_scaleratio_to_view(fig: go.Figure) -> None:
+        """Fixed aspect: set the RA scale for the Dec at the middle of the kept view, so a
+        render keeping a zoom far from the catalog's median Dec is not stretched."""
+        xaxis, yaxis = fig.layout.xaxis, fig.layout.yaxis
+        if xaxis.scaleanchor != "y" or not yaxis.range or len(yaxis.range) != 2:
+            return
+        try:
+            mid = (float(yaxis.range[0]) + float(yaxis.range[1])) / 2.0
+        except (TypeError, ValueError):
+            return
+        fig.update_xaxes(scaleratio=scaleratio_for_dec(mid))
 
     def _has_valid_zoom_data(self, relayout_data: Dict) -> bool:
         """Check if relayout_data contains valid zoom information."""

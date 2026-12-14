@@ -24,6 +24,7 @@ from cluster_visualization.src.visualization.figures import (
     MAP_MARGIN,
     PHZ_EMPTY_HINT,
     PHZ_EMPTY_META,
+    scaleratio_for_dec,
     wrap_hint,
 )
 
@@ -606,6 +607,18 @@ class MainPlotCallbacks:
         return cull_settings(self.trace_creator, data, view_store)
 
     @staticmethod
+    def _view_mid_dec(view_store):
+        """Dec at the middle of the view on screen (view-bounds-store), or None."""
+        view = (view_store or {}).get("view") if isinstance(view_store, dict) else None
+        if not view or len(view) != 4:
+            return None
+        try:
+            mid = (float(view[2]) + float(view[3])) / 2.0
+        except (TypeError, ValueError):
+            return None
+        return mid if np.isfinite(mid) else None
+
+    @staticmethod
     def _resolve_filter_kwargs(
         snr_range_pzwav, snr_range_amico,
         snr_include_missing_pzwav, snr_include_missing_amico,
@@ -978,6 +991,12 @@ class MainPlotCallbacks:
                 # Via Figure.to_dict so numpy arrays are sent as typed binary (Plotly 6);
                 # a bare trace.to_plotly_json() would serialise them as JSON lists
                 patch["data"].extend(go.Figure(data=cluster_traces).to_dict()["data"])
+                # Fixed aspect: the RA scale follows the Dec of the view, as the browser set
+                # it (settle step / Zoom to cluster); the stored figure would otherwise bring
+                # back the render-time ratio
+                view_dec = self._view_mid_dec(view_store)
+                if not free_aspect_ratio and view_dec is not None:
+                    patch["layout"]["xaxis"]["scaleratio"] = scaleratio_for_dec(view_dec)
                 _dt_patch = time.perf_counter() - _t
                 self.trace_creator._profiler.record("apply:patch", _dt_patch)
 
@@ -1965,11 +1984,11 @@ class MainPlotCallbacks:
             xaxis_config = dict(
                 scaleanchor="y",
                 scaleratio=1,
-                constrain="domain",
+                constrain="range",
                 visible=False,
                 autorange="reversed",
             )
-            yaxis_config = dict(constrain="domain", visible=False)  # type: ignore
+            yaxis_config = dict(constrain="range", visible=False)  # type: ignore
 
         initial_fig.update_layout(
             title="",

@@ -565,7 +565,18 @@ class ClusterModalCallbacks:
                     }]);
                 }
 
-                return Object.assign({}, figure, { data: traces });
+                var out = Object.assign({}, figure, { data: traces });
+                // Keep the RA scale the map has now (it follows the Dec of the view; the
+                // stored figure may still carry the render-time ratio)
+                var host = document.getElementById("cluster-plot");
+                var gd = host && (host.classList.contains("js-plotly-plot") ? host : host.querySelector(".js-plotly-plot"));
+                var fx = gd && gd._fullLayout && gd._fullLayout.xaxis;
+                if (fx && fx.scaleanchor === "y" && figure.layout && figure.layout.xaxis) {
+                    out.layout = Object.assign({}, figure.layout, {
+                        xaxis: Object.assign({}, figure.layout.xaxis, { scaleratio: fx.scaleratio })
+                    });
+                }
+                return out;
             }
             """,
             Output("cluster-plot", "figure", allow_duplicate=True),

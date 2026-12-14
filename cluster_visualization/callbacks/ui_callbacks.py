@@ -565,11 +565,23 @@ class UICallbacks:
                 }
                 if (!relayout) { return dc.no_update; }
                 var axes = Object.keys(relayout).some(function(k) {
-                    return k.indexOf('xaxis') === 0 || k.indexOf('yaxis') === 0;
+                    // The ratio set below is not a view change
+                    return (k.indexOf('xaxis') === 0 || k.indexOf('yaxis') === 0)
+                        && k.indexOf('scaleratio') === -1;
                 });
                 if (!axes) { return dc.no_update; }  // legend, dragmode, ...: nobody downstream needs them
                 clearTimeout(window._cvMapSettleTimer);
                 window._cvMapSettleTimer = setTimeout(function() {
+                    // Fixed aspect: once the map is still, set the RA scale for the Dec of the
+                    // view (Plotly then adjusts a range; the plot area keeps its size)
+                    var gd = host && host.querySelector('.js-plotly-plot'), fl = gd && gd._fullLayout;
+                    if (fl && fl.xaxis && fl.yaxis && fl.xaxis.scaleanchor === 'y' && fl.yaxis.range
+                        && window.cvScaleRatio && window.Plotly) {
+                        var s = window.cvScaleRatio((Number(fl.yaxis.range[0]) + Number(fl.yaxis.range[1])) / 2);
+                        if (Math.abs(s - Number(fl.xaxis.scaleratio)) > 0.005 * s) {
+                            window.Plotly.relayout(gd, {'xaxis.scaleratio': s});
+                        }
+                    }
                     dc.set_props('map-settled-relayout', {data: relayout});
                 }, MAP_SETTLE_MS);
                 return dc.no_update;

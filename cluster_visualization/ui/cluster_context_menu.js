@@ -48,11 +48,18 @@
 
     // Axis ranges (RA axis reversed) that show `fov` degrees of sky around (ra, dec) in a
     // plot area of the given width/height ratio: the longer side spans `fov`
+    // x/y scale ratio of the fixed-aspect map at `dec`: 1 deg of RA spans cos(dec) deg of
+    // arc (same formula as scaleratio_for_dec in src/visualization/figures.py)
+    function scaleRatioForDec(dec) {
+        var r = Math.cos(Number(dec) * RAD);
+        return isFinite(r) ? Math.max(r, 1e-3) : 1;
+    }
+
     function focusRanges(ra, dec, fov, aspect) {
         aspect = aspect > 0 ? aspect : 1;
         var w = aspect >= 1 ? fov : fov * aspect;
         var h = aspect >= 1 ? fov / aspect : fov;
-        var halfRa = w / 2 / Math.max(Math.cos(dec * RAD), 0.05);
+        var halfRa = w / 2 / scaleRatioForDec(dec);
         return {x: [ra + halfRa, ra - halfRa],
                 y: [Math.max(dec - h / 2, -90), Math.min(dec + h / 2, 90)]};
     }
@@ -112,12 +119,14 @@
 
     var api = {aladinCue: aladinCue, focusRanges: focusRanges, isClusterTrace: isClusterTrace,
                clusterId: clusterId, currentTag: currentTag,
-               browseFocusTarget: browseFocusTarget, isTypingTarget: isTypingTarget};
+               browseFocusTarget: browseFocusTarget, isTypingTarget: isTypingTarget,
+               scaleRatioForDec: scaleRatioForDec};
 
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
     window.cvAladinCue = aladinCue;
+    window.cvScaleRatio = scaleRatioForDec;  // also used by the map's settle step (callbacks/ui_callbacks.py)
 
     // ---------------------------------------------------------------- map helpers
 
@@ -139,10 +148,15 @@
         var aspect = size && size.h > 0 ? size.w / size.h : 1;
         var rg = focusRanges(Number(ra), Number(dec), (fov > 0 ? fov : aladinFov()) * FOCUS_MARGIN, aspect);
         // A relayout event: the viewport tracker, culling and the Aladin gate follow it
-        window.Plotly.relayout(gd, {
+        var upd = {
             'xaxis.range[0]': rg.x[0], 'xaxis.range[1]': rg.x[1], 'xaxis.autorange': false,
             'yaxis.range[0]': rg.y[0], 'yaxis.range[1]': rg.y[1], 'yaxis.autorange': false
-        });
+        };
+        // Fixed aspect: the RA scale for this Dec, matching the RA width set above (the
+        // render-time ratio, from the catalog's median Dec, would not fit the ranges)
+        var xa = gd._fullLayout && gd._fullLayout.xaxis;
+        if (xa && xa.scaleanchor === 'y') upd['xaxis.scaleratio'] = scaleRatioForDec(Number(dec));
+        window.Plotly.relayout(gd, upd);
         return true;
     };
 

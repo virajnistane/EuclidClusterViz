@@ -86,8 +86,8 @@ class TestFigureManager(unittest.TestCase):
         self.assertIsInstance(yaxis_config, dict)
         self.assertEqual(xaxis_config.get("scaleanchor"), "y")
         self.assertEqual(xaxis_config.get("scaleratio"), 1)
-        self.assertEqual(xaxis_config.get("constrain"), "domain")
-        self.assertEqual(yaxis_config.get("constrain"), "domain")
+        self.assertEqual(xaxis_config.get("constrain"), "range")
+        self.assertEqual(yaxis_config.get("constrain"), "range")
 
     def test_setup_layout_basic(self):
         """Test basic layout setup"""
