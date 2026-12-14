@@ -240,6 +240,18 @@ class TestMatchClusters(unittest.TestCase):
         self.assertAlmostEqual(pairs["SEP_ARCMIN"].iloc[0], 0.015 * 60, places=3)
         self.assertLess(pairs["SEP_ARCMIN"].iloc[0], 2.0 + arcmin)
 
+    def test_big_endian_merged_catalog(self):
+        """FITS tables are big-endian; pandas' sort/take used to raise
+        'Big-endian buffer not supported on little-endian compiler'."""
+        arcmin = 1 / 60.0
+        native = _merged(ra=[10.0, 10.0], dec=[1.5 * arcmin, 0.5 * arcmin], z=[0.5, 0.5])
+        merged = native.astype(native.dtype.newbyteorder(">"))
+        self.assertFalse(merged.dtype["ID_UNIQUE_CLUSTER"].isnative)
+        pairs = cm.match_clusters(self._ext([10.0], [0.0], [0.5]), merged, 2.0, 0.05)
+        self.assertEqual(list(pairs["EUCLID_ROW"]), [1, 0])
+        self.assertEqual(list(pairs["ID_UNIQUE_CLUSTER"]), [1001, 1000])
+        self.assertTrue(all(pairs[c].dtype.isnative for c in pairs.columns))
+
     def test_ext_row_labels_and_empty_inputs(self):
         merged = _merged(ra=[10.0], dec=[0.0], z=[0.5])
         ext = self._ext([30.0, 10.0], [0.0, 0.0], [0.5, 0.5])

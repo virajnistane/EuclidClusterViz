@@ -30,6 +30,15 @@ def _empty_matches() -> pd.DataFrame:
     return pd.DataFrame({c: pd.Series(dtype=float) for c in MATCH_COLUMNS})
 
 
+def _native(values) -> np.ndarray:
+    """``values`` in native byte order. FITS columns are big-endian, and pandas refuses
+    them in take/sort ("Big-endian buffer not supported on little-endian compiler")."""
+    values = np.asarray(values)
+    if not values.dtype.isnative:
+        values = values.astype(values.dtype.newbyteorder("="))
+    return values
+
+
 def _redshift_offset(z_euclid, z_ext) -> np.ndarray:
     """|z_Euclid - z| / (1 + z); NaN where either redshift is missing."""
     z_euclid = np.asarray(z_euclid, dtype=float)
@@ -87,11 +96,11 @@ def match_clusters(
 
     pairs = pd.DataFrame(
         {
-            "EXT_ROW": ext.index.to_numpy()[ext_pos[keep]],
-            "EUCLID_ROW": euclid_row[keep],
-            "ID_UNIQUE_CLUSTER": np.asarray(merged["ID_UNIQUE_CLUSTER"])[euclid_row[keep]],
-            "SEP_ARCMIN": sep[keep],
-            "DZ": offset[keep],
+            "EXT_ROW": _native(ext.index.to_numpy()[ext_pos[keep]]),
+            "EUCLID_ROW": _native(euclid_row[keep]),
+            "ID_UNIQUE_CLUSTER": _native(np.asarray(merged["ID_UNIQUE_CLUSTER"])[euclid_row[keep]]),
+            "SEP_ARCMIN": _native(sep[keep]),
+            "DZ": _native(offset[keep]),
         }
     ).sort_values(["EXT_ROW", "SEP_ARCMIN"], kind="stable")
     pairs["BEST"] = ~pairs["EXT_ROW"].duplicated()
