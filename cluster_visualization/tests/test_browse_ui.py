@@ -5,7 +5,7 @@ Browse mode, browser side.
   containers, so every view shows it), its table and controls, and the stores the
   server callbacks read and write.
 - JS (node): which view a browsed cluster is shown in, which key targets count as
-  typing, cvBrowseFocus in each view, the j / k keys, and the clientside callback
+  typing, cvBrowseFocus in each view, the j / l keys, and the clientside callback
   that passes browse-focus-store on to cvBrowseFocus.
 """
 
@@ -89,8 +89,8 @@ class BrowseLayoutTest(unittest.TestCase):
         self.assertEqual((table.data, table.columns), ([], []))
 
     def test_buttons_name_their_keys(self):
-        self.assertIn("(k)", self.found["browse-prev-btn"][0].title)
-        self.assertIn("(j)", self.found["browse-next-btn"][0].title)
+        self.assertIn("(j)", self.found["browse-prev-btn"][0].title)
+        self.assertIn("(l)", self.found["browse-next-btn"][0].title)
 
 
 def _focus_callback_js():
@@ -146,18 +146,18 @@ const out = {
              .map(api.isTypingTarget),
 };
 
-// Keys: nothing while Browse is off; j / k with Browse on; not with a modifier or in a field
+// Keys: nothing while Browse is off; l / j with Browse on; not with a modifier or in a field
 calls.length = 0;
-out.keyOff = key('j');
+out.keyOff = key('l');
 w.cvBrowseOn = true;
-out.keyJ = key('j');
-out.keyK = key('K');
-out.keyCtrl = key('j', {ctrlKey: true});
-out.keyField = key('j', {target: el('INPUT')});
+out.keyNext = key('l');
+out.keyPrev = key('J');
+out.keyCtrl = key('l', {ctrlKey: true});
+out.keyField = key('l', {target: el('INPUT')});
 out.keyArrow = key('ArrowDown');
-out.keySwitch = key('j', {target: el('INPUT', {type: 'checkbox'})});
+out.keySwitch = key('l', {target: el('INPUT', {type: 'checkbox'})});
 global.modalOpen = true;
-out.keyModal = key('j');
+out.keyModal = key('l');
 global.modalOpen = false;
 out.keyCalls = calls.filter(c => c[0] === 'set_props').map(c => [c[1], c[2].data.delta, typeof c[2].data.ts]);
 
@@ -224,8 +224,8 @@ class BrowseJSTest(unittest.TestCase):
 
     def test_j_and_k_only_while_browsing_and_not_typing(self):
         self.assertFalse(self.r["keyOff"])
-        self.assertTrue(self.r["keyJ"])
-        self.assertTrue(self.r["keyK"])
+        self.assertTrue(self.r["keyNext"])
+        self.assertTrue(self.r["keyPrev"])
         self.assertFalse(self.r["keyCtrl"])
         self.assertFalse(self.r["keyField"])
         self.assertFalse(self.r["keyArrow"])

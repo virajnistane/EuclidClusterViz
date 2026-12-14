@@ -175,7 +175,7 @@ The same tasks are available through `make` (run `make` for the list):
 - **HEALPix Mask Overlay**: Effective coverage footprint visualization with configurable opacity
 - **Globe Sky Overview**: Whole-sky view with filtered cluster density as HEALPix cells and CL-tile outlines; zooming in hands over to the 2-D map at the same place and back
 - **Large Catalogs**: The sky map sends only the clusters around the current view and switches to a density map when the visible area holds too many
-- **Browse Mode**: A header switch opens a sortable, paged table of every cluster that passes the applied filters (whole sky). Picking a row, ◀ / ▶ or `j` / `k` selects the cluster as a left click would and zooms to it in the current view ([guide](BROWSE_MODE_GUIDE.md))
+- **Browse Mode**: A header switch opens a sortable, paged table of every cluster that passes the applied filters (whole sky). Picking a row, ◀ / ▶ or `j` / `l` selects the cluster as a left click would and zooms to it in the current view ([guide](BROWSE_MODE_GUIDE.md))
 - **External Catalogs**: Add any galaxy catalog (NED spec-z, Euclid spec-z, other surveys) or cluster catalog (SPT, Planck, ACT, eROSITA, redMaPPer…) from a path on the cluster by mapping its columns; galaxies get CATRED matches by OBJECT_ID or position and their spec-z on the p(z) plot; clusters are cross-matched with the Euclid clusters (radius and Δz/(1+z)), linked on the map and listed in the cluster card; a "with / without a match" cluster filter covers both ([guide](GALAXY_CATALOGS_GUIDE.md))
 - **PHZ Analysis**: Interactive photometric redshift probability distribution plots with improved click detection
 
@@ -245,7 +245,7 @@ Aladin Lite v3 is lazy-loaded from CDN on first switch. The `#aladin-div` contai
 > See [`ALADIN_LITE_VIEW_GUIDE.md`](ALADIN_LITE_VIEW_GUIDE.md) for a full walkthrough.
 
 ### Browse Mode
-Not a view of its own: the **Browse** switch next to the view buttons opens a table below the map in every view. The table lists the clusters that pass the applied filters over the whole sky; it is sorted and paged on the server (15 rows per page). Picking a row, ◀ / ▶ or `j` / `k` selects the cluster as a left click would and zooms to it. On the Standard map it zooms to `aladin_enter_fov`, in the Aladin view Aladin moves to the cluster, and in the Globe view the map opens on it.
+Not a view of its own: the **Browse** switch next to the view buttons opens a table below the map in every view. The table lists the clusters that pass the applied filters over the whole sky; it is sorted and paged on the server (15 rows per page). Picking a row, ◀ / ▶ or `j` / `l` selects the cluster as a left click would and zooms to it. On the Standard map it zooms to `aladin_enter_fov`, in the Aladin view Aladin moves to the cluster, and in the Globe view the map opens on it.
 
 > See [`BROWSE_MODE_GUIDE.md`](BROWSE_MODE_GUIDE.md).
 
@@ -1035,7 +1035,7 @@ Detailed guides for specific features are available in the `docs/` directory:
 | [`ALADIN_LITE_VIEW_GUIDE.md`](ALADIN_LITE_VIEW_GUIDE.md) | Aladin Lite v3 setup, cluster overlays, and click-bridge walkthrough |
 | [`COLOR_HIPS_PIPELINE.md`](COLOR_HIPS_PIPELINE.md) | Building the local Euclid MER colour HiPS: colour tiles, pieces, Slurm batches, hipsgen logs |
 | [`VIEW_MODE_SWITCHING_GUIDE.md`](VIEW_MODE_SWITCHING_GUIDE.md) | Standard, Globe and Aladin view modes; globe ↔ map handoff |
-| [`BROWSE_MODE_GUIDE.md`](BROWSE_MODE_GUIDE.md) | Browse mode: sortable table of the filtered clusters, stepping with j / k, zoom per view |
+| [`BROWSE_MODE_GUIDE.md`](BROWSE_MODE_GUIDE.md) | Browse mode: sortable table of the filtered clusters, stepping with j / l, zoom per view |
 | [`MOSAIC_RENDERING_UPGRADE.md`](MOSAIC_RENDERING_UPGRADE.md) | Mosaic rendering pipeline, RA/Dec resampling and `local_fits` default source |
 | [`VIEWPORT_OPTIMIZATION.md`](VIEWPORT_OPTIMIZATION.md) | Cluster culling, density map, CATRED clipping |
 | [`DISK_CACHING_IMPLEMENTATION.md`](DISK_CACHING_IMPLEMENTATION.md) | Parquet catalog and members caches, clearing the cache |

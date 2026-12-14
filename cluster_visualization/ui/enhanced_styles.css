@@ -1385,7 +1385,7 @@ body {
 /* ------------------------------------------------------------- Browse mode */
 /* Header switch (ui/esasky_view.py) and the cluster table under the map
    (ui/layout.py #browse-panel). Rows, paging and the current-row highlight come
-   from callbacks/browse_callbacks.py; j / k from ui/cluster_context_menu.js. */
+   from callbacks/browse_callbacks.py; j / l from ui/cluster_context_menu.js. */
 
 .browse-switch-wrap {
   display: inline-flex;

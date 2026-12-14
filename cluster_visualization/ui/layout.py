@@ -510,7 +510,7 @@ class AppLayout:
                                 dcc.Store(id="cluster-context-mirror", data=None),
                                 # Browse mode: table order / page / current cluster (server),
                                 # the cluster to zoom to ({id, ra, dec, ts}, server -> browser),
-                                # a j / k press ({delta, ts}, browser -> server) and a sink
+                                # a j / l press ({delta, ts}, browser -> server) and a sink
                                 # for the clientside zoom callback
                                 dcc.Store(id="browse-state-store", data=None),
                                 dcc.Store(id="browse-focus-store", data=None),
@@ -549,7 +549,7 @@ class AppLayout:
 
         Hidden until the header's Browse switch is on (ui_callbacks show/hide callback).
         Rows, columns, paging and the current-row highlight come from the server
-        (callbacks/browse_callbacks.py); picking a row, the arrows or j / k zoom to the
+        (callbacks/browse_callbacks.py); picking a row, the arrows or j / l zoom to the
         cluster (ui/cluster_context_menu.js window.cvBrowseFocus).
         """
         return html.Div(
@@ -561,7 +561,7 @@ class AppLayout:
                             id="browse-prev-btn",
                             n_clicks=0,
                             type="button",
-                            title="Previous cluster (k)",
+                            title="Previous cluster (j)",
                             className="btn btn-sm btn-outline-secondary browse-nav-btn",
                             **{"aria-label": "Previous cluster"},
                         ),
@@ -570,7 +570,7 @@ class AppLayout:
                             id="browse-next-btn",
                             n_clicks=0,
                             type="button",
-                            title="Next cluster (j)",
+                            title="Next cluster (l)",
                             className="btn btn-sm btn-outline-secondary browse-nav-btn",
                             **{"aria-label": "Next cluster"},
                         ),
@@ -581,7 +581,7 @@ class AppLayout:
                             role="status",
                         ),
                         html.Span(
-                            [html.Kbd("j"), " / ", html.Kbd("k"), " next / previous"],
+                            [html.Kbd("j"), " / ", html.Kbd("l"), " previous / next"],
                             className="browse-keys",
                             **{"aria-hidden": "true"},
                         ),

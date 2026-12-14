@@ -490,7 +490,8 @@ class UICallbacks:
         # So the axis changes are passed on (to map-settled-relayout) only once the map has
         # been still for MAP_SETTLE_MS, as the globe tracker does.
         # The same callback installs the map's wheel zoom (in place of Plotly's scrollZoom),
-        # which also keeps the wheel from scrolling the page anywhere over the graph.
+        # which also keeps the wheel from scrolling the page over the plot area (outside
+        # it, on margins, axis labels and legend, the page scrolls).
         self.app.clientside_callback(
             """
             function(relayout) {
@@ -544,14 +545,18 @@ class UICallbacks:
                         // placeholder would be kept by the first Render (it keeps the current
                         // zoom), drawing the catalog at an empty patch of sky near RA 0
                         if (!drag || !gd.data || !gd.data.length) { return; }
-                        e.preventDefault();  // never scroll the page (or browser-zoom on pinch) over the map
+                        // Only over the plot area itself: on the margins, axis labels, title
+                        // and legend the wheel scrolls the page as usual
+                        var r = drag.getBoundingClientRect();
+                        if (e.clientX < r.left || e.clientX > r.right ||
+                            e.clientY < r.top || e.clientY > r.bottom) { return; }
+                        e.preventDefault();  // never scroll the page (or browser-zoom on pinch) over the plot area
                         var dy = e.deltaY, dx = e.deltaX;
                         if (!e.ctrlKey && Math.abs(dx) > Math.abs(dy)) { return; }  // sideways swipe: ignore
                         if (e.deltaMode === 1) { dy *= 40; } else if (e.deltaMode === 2) { dy *= 800; }
                         if (e.ctrlKey) { dy *= 4; }  // touchpad pinch: small deltas, flagged with ctrlKey
                         dy = Math.max(-20, Math.min(20, dy));  // a mouse notch -> ~10 % zoom, like Plotly
                         if (!dy) { return; }
-                        var r = drag.getBoundingClientRect();
                         WZ.fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
                         WZ.fy = Math.max(0, Math.min(1, (r.bottom - e.clientY) / r.height));
                         WZ.factor *= Math.exp(dy / 200);
@@ -2136,7 +2141,7 @@ class UICallbacks:
             function(tagged, settings, browseOn) {
                 window.cvTaggedClusters = Array.isArray(tagged) ? tagged : [];
                 window.cvViewSettings = settings || {};
-                // j / k step through the browse table only while Browse is on
+                // j / l step through the browse table only while Browse is on
                 window.cvBrowseOn = !!browseOn;
                 return window.dash_clientside.no_update;
             }
@@ -2173,7 +2178,7 @@ class UICallbacks:
             Input("browse-mode-switch", "value"),
         )
 
-        # Browse: show the cluster the server picked (a row, the arrows or j / k) in the
+        # Browse: show the cluster the server picked (a row, the arrows or j / l) in the
         # current view (ui/cluster_context_menu.js window.cvBrowseFocus)
         self.app.clientside_callback(
             """

@@ -55,7 +55,7 @@ def create_view_mode_toggle() -> html.Div:
                 placement="bottom",
             ),
             # Browse mode: a sortable table of the filtered clusters below the map
-            # (ui/layout.py #browse-panel); a row, the arrows or j / k zoom to a cluster
+            # (ui/layout.py #browse-panel); a row, the arrows or j / l zoom to a cluster
             html.Div(
                 dbc.Switch(
                     id="browse-mode-switch",
@@ -67,7 +67,7 @@ def create_view_mode_toggle() -> html.Div:
                 className="browse-switch-wrap",
             ),
             dbc.Tooltip(
-                "Step through clusters in table order (j / k)",
+                "Step through clusters in table order (j previous / l next)",
                 target="browse-switch-wrap",
                 placement="bottom",
             ),

@@ -99,7 +99,7 @@
 
     var NON_TEXT_INPUT = /^(checkbox|radio|button|range|submit|reset|file|color|image)$/i;
 
-    // j / k stay out of fields the user is typing in (inputs, dropdowns, an edited cell)
+    // j / l stay out of fields the user is typing in (inputs, dropdowns, an edited cell)
     function isTypingTarget(el) {
         if (!el) return false;
         var tag = String(el.tagName || '').toUpperCase();
@@ -213,7 +213,7 @@
         setTimeout(function () { go(false); }, 400);
     }
 
-    // j / k: next / previous cluster while Browse is on (window.cvBrowseOn is mirrored
+    // l / j: next / previous cluster while Browse is on (window.cvBrowseOn is mirrored
     // from the switch). Arrow keys are left to the table's own cell navigation.
     document.addEventListener('keydown', function (e) {
         if (!window.cvBrowseOn || menu) return;
@@ -221,7 +221,7 @@
         if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target)) return;
         if (document.querySelector('.modal.show, .offcanvas.show')) return;
         var key = (e.key || '').toLowerCase();
-        var delta = key === 'j' ? 1 : (key === 'k' ? -1 : 0);
+        var delta = key === 'l' ? 1 : (key === 'j' ? -1 : 0);
         if (!delta || !window.dash_clientside) return;
         e.preventDefault();
         window.dash_clientside.set_props('browse-key-store', {data: {delta: delta, ts: Date.now()}});

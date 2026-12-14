@@ -70,7 +70,7 @@ Right-clicking anywhere else shows the browser's own menu. Escape, a click outsi
 
 ## Browsing Clusters in the Aladin View
 
-The header's **Browse** switch (next to the view buttons) opens a table of the filtered clusters below the view. It stays open in the Aladin view, so you can go through the clusters without leaving Aladin. A row, ◀ / ▶ or `j` / `k` runs `window.cvBrowseFocus(ra, dec, viewMode)` (`ui/cluster_context_menu.js`):
+The header's **Browse** switch (next to the view buttons) opens a table of the filtered clusters below the view. It stays open in the Aladin view, so you can go through the clusters without leaving Aladin. A row, ◀ / ▶ or `j` / `l` runs `window.cvBrowseFocus(ra, dec, viewMode)` (`ui/cluster_context_menu.js`):
 
 1. **Aladin moves at once**: `gotoRaDec(ra, dec)`, then `setFov` to `aladin_enter_fov`.
 2. **The hidden standard map moves too** (`window.cvFocusCluster`). The overlay callback then rebuilds the Aladin markers (clusters, CATRED, catalogs within 2 × the view width) around the new position.

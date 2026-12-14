@@ -9,7 +9,7 @@ The implementation:
 - `cluster_visualization/ui/esasky_view.py` — the **Browse** switch in the header (`browse-mode-switch`)
 - `cluster_visualization/ui/layout.py` — the panel below the map (`_create_browse_panel`: Prev / Next buttons, summary, `browse-table`)
 - `cluster_visualization/callbacks/browse_callbacks.py` — `BrowseCallbacks`: filtered rows, server-side sorting and paging, the current-cluster cursor
-- `cluster_visualization/ui/cluster_context_menu.js` — `window.cvBrowseFocus` (zoom in the current view) and the `j` / `k` keys
+- `cluster_visualization/ui/cluster_context_menu.js` — `window.cvBrowseFocus` (zoom in the current view) and the `j` / `l` keys
 - `cluster_visualization/callbacks/cluster_modal_callbacks.py` — selects the browsed cluster (`browse-focus-store` input of `handle_cluster_click`)
 
 ---
@@ -69,14 +69,14 @@ The table shows **15 rows per page**. Use the page controls under the table to m
 | Action | Effect |
 |---|---|
 | Click a row | Selects that cluster |
-| **▶** / `j` | Next cluster in table order |
-| **◀** / `k` | Previous cluster in table order |
+| **▶** / `l` | Next cluster in table order |
+| **◀** / `j` | Previous cluster in table order |
 | Arrow keys (in the table) | Move between cells; moving to another row selects it |
 
 - The first step with no cluster selected goes to the first row.
 - Stepping stops at the first and last rows.
 - The page follows the current cluster, so stepping past the end of a page turns to the next one.
-- `j` and `k` work anywhere on the page while Browse is on. They are ignored while you type in an input, dropdown or table cell, while the right-click menu is open, and when Ctrl, Alt, Meta or Shift is held.
+- `j` and `l` work anywhere on the page while Browse is on. They are ignored while you type in an input, dropdown or table cell, while the right-click menu is open, and when Ctrl, Alt, Meta or Shift is held.
 
 ### What selecting a cluster does
 

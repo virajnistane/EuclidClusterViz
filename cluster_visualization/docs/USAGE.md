@@ -111,7 +111,7 @@ See the [External Catalogs Guide](GALAXY_CATALOGS_GUIDE.md).
   (render the map first).
 - Click a column header to sort (SNR descending by default; missing values last;
   `#` gives the catalog order). The table shows 15 rows per page.
-- Click a row, use **◀** / **▶**, or press `k` / `j` to step through clusters. Each
+- Click a row, use **◀** / **▶**, or press `j` (previous) / `l` (next) to step through clusters. Each
   one is selected as with a left click and zoomed to as with **Zoom to cluster**. In
   the Aladin view, Aladin moves to it; in the Globe view, the map opens on it.
 - The table is refreshed after **Render** and **Apply filters**.
@@ -167,7 +167,7 @@ For in-depth information on specific features:
 - **[Tile Caching & Controls](TILE_CACHING_AND_CONTROLS.md)** - CL-tile toggle, tile definition caching, performance
 - **[Zoom-Based Oval Rendering](ZOOM_BASED_OVAL_RENDERING.md)** - Matched cluster rendering with viewport indicator
 - **[View Modes](VIEW_MODE_SWITCHING_GUIDE.md)** - Standard, Globe and Aladin views
-- **[Browse Mode](BROWSE_MODE_GUIDE.md)** - Sortable table of the filtered clusters; step through them with j / k
+- **[Browse Mode](BROWSE_MODE_GUIDE.md)** - Sortable table of the filtered clusters; step through them with j / l
 - **[Viewport Optimization](VIEWPORT_OPTIMIZATION.md)** - Cluster culling, density map, CATRED clipping
 - **[Disk Caching](DISK_CACHING_IMPLEMENTATION.md)** - Parquet catalog and members caches
 - **[Remote Access](https://github.com/virajnistane/EuclidClusterViz/blob/main/README.md#quick-remote-access-setup)** - SSH port forwarding setup
