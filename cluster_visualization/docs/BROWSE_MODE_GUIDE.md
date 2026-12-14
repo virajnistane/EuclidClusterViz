@@ -16,7 +16,7 @@ The implementation:
 
 ## Opening Browse Mode
 
-The **Browse** switch is in the page header, next to the Standard / Globe / Aladin view buttons. Turning it on opens the browse panel below the map; turning it off hides it. The panel sits outside the view containers, so it stays visible in the Standard, Globe and Aladin views.
+The **Browse** switch is in the page header, next to the Standard / Globe / Aladin view buttons. Turning it on opens the browse panel below the map and goes straight to the first row of the table: that cluster is selected and the view zooms to it. Turning it off hides the panel. The panel sits outside the view containers, so it stays visible in the Standard, Globe and Aladin views.
 
 Render the map first. Until then the panel shows "Render the map to browse clusters" and the table is empty.
 
@@ -105,4 +105,5 @@ The table is rebuilt after each **Render** and **Apply filters**. If the current
 - **Render first.** Browse lists the clusters of the rendered map; before the first render the table is empty.
 - **Large catalogs are paged on the server.** Sorting and paging run in `BrowseCallbacks` (`sort_action` / `page_action` `"custom"`), so only the 15 rows of the current page are sent to the browser. The filtered rows are cached (the last 4 filter sets), so paging, sorting and stepping do not refilter the catalog.
 - **Clusters without coordinates** are listed but cannot be zoomed to.
-- When the switch is off, the table is not updated. Turning it back on refreshes it from the current render and filters.
+- When the switch is off, the table is not updated. Turning it back on refreshes it from the current render and filters and starts again at the first row.
+- Nothing is selected or zoomed when the switch turns on before a render, or when no cluster passes the filters.

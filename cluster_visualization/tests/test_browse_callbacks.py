@@ -221,15 +221,19 @@ class BrowseCallbackTest(unittest.TestCase):
         self.assertIsNone(out["state"])
         self.assertIs(out["focus"], no_update)
 
-    def test_switch_on_first_page_default_sort(self):
-        out = self.call("browse-mode-switch.value", sort_by=[])
+    def test_switch_on_selects_and_zooms_to_first_row(self):
+        first = BASE_ID + self.snr_desc[0]
+        out = self.call("browse-mode-switch.value", sort_by=[], state={"index": 7, "id": BASE_ID + self.snr_desc[7]})
         self.assertEqual([r["id"] for r in out["data"]], self.ids(self.snr_desc[:5]))
         self.assertEqual([r["#"] for r in out["data"]], [1, 2, 3, 4, 5])
         self.assertEqual(out["page_count"], 3)
         self.assertEqual(out["page"], 0)
-        self.assertIsNone(out["state"])
-        self.assertIs(out["focus"], no_update)
-        self.assertEqual(out["summary"], "12 clusters · sorted by SNR_CLUSTER ↓")
+        self.assertEqual(out["state"]["index"], 0)
+        self.assertEqual(out["state"]["id"], first)
+        self.assertEqual(out["focus"]["id"], first)
+        self.assertIn("ts", out["focus"])
+        self.assertEqual(out["style"][0]["if"], {"row_index": 0})
+        self.assertEqual(out["summary"], "12 clusters · sorted by SNR_CLUSTER ↓ · 1 / 12")
 
     def test_active_cell_selects_global_index(self):
         target = self.snr_desc[7]

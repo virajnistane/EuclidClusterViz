@@ -397,6 +397,12 @@ class BrowseCallbacks:
                 return no_change
             page = index // page_size
             focus = True
+        elif "browse-mode-switch.value" in triggered:
+            # Browse just turned on: start at the first row and zoom to it
+            index = 0 if n else None
+            page = 0
+            if index is not None:
+                focus = True
         elif "browse-table.page_current" in triggered:
             page = min(max(page, 0), page_count - 1)
         elif (index is None and not (cursor_state or {}).get("id")
@@ -404,7 +410,7 @@ class BrowseCallbacks:
             # A display-option redraw with no cursor: stay on the page being read
             page = min(max(page, 0), page_count - 1)
         else:
-            # Sort change, new render / filters, or the switch turned on: follow the cursor
+            # Sort change or new render / filters: follow the cursor
             page = index // page_size if index is not None else 0
 
         cursor = self._cursor(table, order, index) if index is not None else None
