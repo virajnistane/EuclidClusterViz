@@ -33,6 +33,7 @@ from cluster_visualization.src.visualization.trace_registry import (
     CUTOUT_MASK_PREFIX,
     TraceRegistry,
     TraceType,
+    phz_meta,
 )
 from cluster_visualization.ui.tabs import CUTOUT_COLORSCALES
 from cluster_visualization.utils.magnitude import Magnitude
@@ -2353,11 +2354,13 @@ class ClusterModalCallbacks:
         )
 
     def _build_members_trace(self, ra, dec, cluster_id, color="#000000", size=10,
-                             pmem_zp=None, pmem_rs=None):
-        """Build a Scattergl trace for member galaxies."""
+                             pmem_zp=None, pmem_rs=None, phz_median=None):
+        """Build a Scattergl trace for member galaxies; ``phz_median`` (one per member)
+        goes in ``meta`` for the Galaxy z histogram and in the hover."""
         n = len(ra)
         zp = pmem_zp if pmem_zp is not None and len(pmem_zp) == n else [float("nan")] * n
         rs = pmem_rs if pmem_rs is not None and len(pmem_rs) == n else [float("nan")] * n
+        phz = list(phz_median) if phz_median is not None and len(phz_median) == n else None
 
         def _fmt(v):
             try:
@@ -2365,7 +2368,10 @@ class ClusterModalCallbacks:
             except Exception:
                 return "N/A"
 
-        customdata = [[_fmt(z), _fmt(r)] for z, r in zip(zp, rs)]
+        customdata = [
+            [_fmt(z), _fmt(r), _fmt(p)]
+            for z, r, p in zip(zp, rs, phz if phz is not None else [float("nan")] * n)
+        ]
         return go.Scattergl(
             x=ra.tolist(),
             y=dec.tolist(),
@@ -2378,8 +2384,10 @@ class ClusterModalCallbacks:
                 "Dec: %{y:.4f}<br>"
                 "PMEM ZP: %{customdata[0]}<br>"
                 "PMEM RS: %{customdata[1]}<br>"
+                "PHZ_MEDIAN: %{customdata[2]}<br>"
                 "<extra></extra>"
             ),
+            meta=phz_meta(phz),
         )
 
     def _build_radius_shapes(self, existing_shapes):
@@ -2605,7 +2613,10 @@ class ClusterModalCallbacks:
             fig = go.Figure(current_figure)
             # Replace, don't stack: drop any members trace already plotted for this cluster
             fig.data = tuple(t for t in fig.data if not (getattr(t, "name", "") or "").startswith(trace_name))
-            fig.add_trace(self._build_members_trace(ra, dec, cluster_id, color=color, size=size, pmem_zp=pmem_zp, pmem_rs=pmem_rs))
+            fig.add_trace(self._build_members_trace(
+                ra, dec, cluster_id, color=color, size=size, pmem_zp=pmem_zp, pmem_rs=pmem_rs,
+                phz_median=z_member,
+            ))
             existing_shapes = (current_figure or {}).get("layout", {}).get("shapes") or []
             fig.update_layout(shapes=self._build_radius_shapes(existing_shapes))
             return alert, fig.to_dict(), False, False, False
@@ -2683,6 +2694,8 @@ class ClusterModalCallbacks:
                     dec = dec[mag_keep]
                     pmem_zp = [pmem_zp[i] for i in mag_keep]
                     pmem_rs = [pmem_rs[i] for i in mag_keep]
+                    flux_h_unif = [flux_h_unif[i] for i in mag_keep]
+                    z_member = [z_member[i] for i in mag_keep]
                 else:
                     ra = np.array([])
             # Apply radius filter
@@ -2709,6 +2722,7 @@ class ClusterModalCallbacks:
                             dec = dec[r_keep]
                             pmem_zp = [pmem_zp[i] for i in r_keep]
                             pmem_rs = [pmem_rs[i] for i in r_keep]
+                            z_member = [z_member[i] for i in r_keep]
                         else:
                             ra = np.array([])
             fig = go.Figure(current_figure)
@@ -2721,7 +2735,8 @@ class ClusterModalCallbacks:
             fig.data = tuple(t for t in fig.data if all(t is not o for o in old_traces))
             if len(ra) > 0:
                 fig.add_trace(self._build_members_trace(
-                    ra, dec, cluster_id, color=color, size=int(size), pmem_zp=pmem_zp, pmem_rs=pmem_rs
+                    ra, dec, cluster_id, color=color, size=int(size), pmem_zp=pmem_zp, pmem_rs=pmem_rs,
+                    phz_median=z_member,
                 ))
             n_total = len(entry["ra"])
             alert = _members_alert(n_total, len(ra), cluster_id)

@@ -209,7 +209,9 @@ TOUR_STEPS = {
          "body": "Two tabs: PHZ Analysis for redshift probabilities, Cluster Tools for the cluster you selected."},
         {"element": "#phz-inner-tabs", "title": "PHZ Analysis", "side": "left",
          "body": "CATRED source shows the p(z) of a CATRED source you click on the map; the panel switches "
-                 "here automatically. Cluster data shows redshift and SNR distributions for the current view."},
+                 "here automatically. Galaxy z histograms the PHZ_MEDIAN of the CATRED galaxies and "
+                 "members in view, with the selected cluster's Z_CLUSTER as a dashed line. Cluster data "
+                 "shows redshift and SNR distributions for the current view."},
         {"element": "#phz-pdf-plot", "title": "Redshift probability", "side": "left",
          "body": "The source's p(z) with its mode and median marked. Drag to zoom into a narrow peak."},
         {"element": ".tool-summary", "title": "Selected cluster", "side": "left",

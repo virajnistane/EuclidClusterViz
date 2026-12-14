@@ -89,6 +89,18 @@ All methods provide comprehensive visualization with:
 
 ## 🆕 Recent UI Improvements
 
+### Galaxy z histogram
+
+**PHZ Analysis → Galaxy z** histograms the PHZ_MEDIAN of the galaxies on the map in the current view:
+
+- the CATRED MER-tile render, the CATRED box around a cluster and the cluster members, one overlaid histogram
+  each on shared bins (counts; **Log y** for a log axis, **Bins** for the bin count);
+- it follows pans, zooms, legend toggles (a set hidden on the map is left out) and the CATRED coverage threshold;
+- with a cluster selected, its Z_CLUSTER is a dashed line labelled with the value and cluster ID; with no cluster
+  selected there is no line.
+
+Nothing is plotted until CATRED is rendered (zoom in) or a cluster's members are shown.
+
 ### External Catalogs
 
 The **External catalogs** sidebar section puts galaxy and cluster catalogs on the map: give a file path on the

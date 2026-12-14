@@ -28,6 +28,7 @@ from cluster_visualization.src.visualization.catalog_traces import (
     cluster_match_traces,
     trace_meta,
 )
+from cluster_visualization.src.visualization.trace_registry import phz_meta
 from cluster_visualization.utils.profiler import TraceProfiler
 
 StructuredArray = NDArray[np.void]
@@ -1170,6 +1171,7 @@ class TraceCreator:
             hoverlabel=dict(bgcolor="lightblue", font_size=12, font_family="Arial"),
             showlegend=True,
             customdata=customdata,  # Use coverage data for masked mode, indices for others
+            meta=phz_meta(manual_catred_data.get("phz_median")),  # Galaxy z histogram
         )
         data_traces.append(catred_trace)
 
@@ -1246,6 +1248,7 @@ class TraceCreator:
             hoverlabel=dict(bgcolor="lightblue", font_size=12, font_family="Arial"),
             showlegend=True,
             customdata=customdata,  # Use coverage data for masked mode, indices for others
+            meta=phz_meta(catred_box_data.get("phz_median")),  # Galaxy z histogram
         )
         data_traces.append(catred_trace)
 

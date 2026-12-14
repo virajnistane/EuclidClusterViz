@@ -309,6 +309,11 @@ class AppLayout:
                                                                                     ],
                                                                                 ),
                                                                                 dbc.Tab(
+                                                                                    label="Galaxy z",
+                                                                                    tab_id="phz-galaxy-subtab",
+                                                                                    children=AppLayout._galaxy_z_tab_children(),
+                                                                                ),
+                                                                                dbc.Tab(
                                                                                     label="Cluster data",
                                                                                     tab_id="phz-cluster-subtab",
                                                                                     children=[
@@ -515,6 +520,8 @@ class AppLayout:
                                 dcc.Store(id="browse-state-store", data=None),
                                 dcc.Store(id="browse-focus-store", data=None),
                                 dcc.Store(id="browse-key-store", data=None),
+                                # Galaxy z histogram: dummy output of its clientside callback
+                                dcc.Store(id="phz-galaxy-z-done", data=None),
                                 dcc.Store(id="browse-focus-done", data=None),
                                 # Viewport culling: current zoom window and the window whose
                                 # clusters were last sent; a counter asks for a re-cull patch
@@ -542,6 +549,56 @@ class AppLayout:
             fluid=True,
             className="px-3 pb-3",
         )
+
+    @staticmethod
+    def _galaxy_z_tab_children():
+        """PHZ Analysis > Galaxy z: PHZ_MEDIAN histogram of the CATRED / box / member
+        galaxies in the map view, with the selected cluster's Z_CLUSTER. Drawn in the
+        browser by ui/galaxy_z_hist.js (callback in callbacks/phz_callbacks.py)."""
+        return [
+            dcc.Graph(
+                id="phz-galaxy-z-plot",
+                style={
+                    "height": "calc(var(--cv-workspace-h) - 13rem)",
+                    "width": "100%",
+                    "min-height": "300px",
+                },
+                config={
+                    "displayModeBar": "hover",
+                    "displaylogo": False,
+                    "modeBarButtonsToRemove": ["lasso2d", "select2d"],
+                    "responsive": True,
+                },
+            ),
+            html.Div(
+                [
+                    html.Small("Bins:", className="range-input-label mb-0 me-1"),
+                    dcc.Slider(
+                        id="phz-galaxy-nbins-slider",
+                        min=10,
+                        max=100,
+                        step=5,
+                        value=40,
+                        marks={10: "10", 40: "40", 70: "70", 100: "100"},
+                        tooltip={"placement": "bottom", "always_visible": False},
+                        className="custom-slider flex-grow-1",
+                    ),
+                    dbc.Switch(
+                        id="phz-galaxy-logy-switch",
+                        label="Log y",
+                        value=False,
+                        className="mb-0 ms-2 text-nowrap",
+                    ),
+                ],
+                className="d-flex align-items-center px-1",
+                style={"gap": "6px"},
+            ),
+            html.Small(
+                "Galaxies in the map view; follows pans, zooms and legend toggles. "
+                "Dashed line: Z_CLUSTER of the selected cluster.",
+                className="text-muted d-block px-1 mt-1",
+            ),
+        ]
 
     @staticmethod
     def _create_browse_panel():

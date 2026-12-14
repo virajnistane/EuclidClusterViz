@@ -1455,11 +1455,14 @@ class MainPlotCallbacks:
                         
                         // Store original data if not already stored
                         if (!trace._originalData) {
+                            let phz = trace.meta && trace.meta.phz_median;
                             trace._originalData = {
                                 x: [...trace.x],
                                 y: [...trace.y],
                                 text: trace.text ? [...trace.text] : [],
-                                customdata: [...trace.customdata]
+                                customdata: [...trace.customdata],
+                                // Per-point PHZ_MEDIAN for the Galaxy z histogram
+                                phz: Array.isArray(phz) ? [...phz] : null
                             };
                         }
                         
@@ -1469,6 +1472,7 @@ class MainPlotCallbacks:
                         let filteredY = [];
                         let filteredText = [];
                         let filteredCustomdata = [];
+                        let filteredPhz = [];
                         
                         for (let j = 0; j < originalData.x.length; j++) {
                             let effectiveCoverage = originalData.customdata[j];
@@ -1482,6 +1486,7 @@ class MainPlotCallbacks:
                                     filteredText.push(originalData.text[j]);
                                 }
                                 filteredCustomdata.push(effectiveCoverage);
+                                if (originalData.phz) filteredPhz.push(originalData.phz[j]);
                             }
                         }
                         
@@ -1492,6 +1497,9 @@ class MainPlotCallbacks:
                             newFigure.data[i].text = filteredText;
                         }
                         newFigure.data[i].customdata = filteredCustomdata;
+                        if (originalData.phz) {
+                            newFigure.data[i].meta = Object.assign({}, trace.meta, {phz_median: filteredPhz});
+                        }
                         
                         // Preserve original data for next filtering operation
                         newFigure.data[i]._originalData = originalData;

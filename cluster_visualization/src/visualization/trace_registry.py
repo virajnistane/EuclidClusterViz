@@ -239,6 +239,22 @@ def _reconstruct_mask_overlay(trace: dict):
     return trace
 
 
+def phz_meta(values) -> Optional[dict]:
+    """``meta`` for a CATRED or members trace: its per-point PHZ_MEDIAN, which the Galaxy z
+    histogram (ui/galaxy_z_hist.js) reads. Non-finite values become None (valid JSON);
+    None when there are no values."""
+    if values is None:
+        return None
+    out = []
+    for v in values:
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            f = float("nan")
+        out.append(f if np.isfinite(f) else None)
+    return {"phz_median": out}
+
+
 def _reconstruct_catred(trace: dict):
     return go.Scattergl(
         x=trace.get("x", []),
@@ -255,6 +271,7 @@ def _reconstruct_catred(trace: dict):
         opacity=trace.get("opacity", None),
         showlegend=trace.get("showlegend", True),
         visible=trace.get("visible", True),
+        meta=trace.get("meta", None),  # per-point PHZ_MEDIAN (phz_meta)
     )
 
 
@@ -290,6 +307,7 @@ def _reconstruct_members(trace: dict):
         hovertemplate=trace.get("hovertemplate", None),
         showlegend=trace.get("showlegend", True),
         visible=trace.get("visible", True),
+        meta=trace.get("meta", None),  # per-point PHZ_MEDIAN (phz_meta)
     )
 
 

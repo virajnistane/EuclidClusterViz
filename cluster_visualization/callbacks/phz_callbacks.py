@@ -78,6 +78,7 @@ class PHZCallbacks:
         """Setup all PHZ-related callbacks"""
         self._setup_phz_pdf_callback()
         self._setup_default_subtab_callback()
+        self._setup_galaxy_z_callback()
         self._setup_cluster_data_callback()
 
     def _setup_phz_pdf_callback(self):
@@ -242,18 +243,45 @@ class PHZCallbacks:
 
     def _setup_default_subtab_callback(self):
         """No CATRED/member point selected (the p(z) panel was reset to its empty hint, e.g.
-        by a render or Clear): show the Cluster data sub-tab instead of an empty p(z)."""
+        by a render or Clear): show the Cluster data sub-tab instead of an empty p(z). Only
+        from the CATRED source sub-tab: a render must not take the user off Galaxy z."""
         self.app.clientside_callback(
             f"""
-            function(fig) {{
+            function(fig, activeTab) {{
                 const meta = fig && fig.layout && fig.layout.meta;
-                return meta === '{PHZ_EMPTY_META}'
+                return meta === '{PHZ_EMPTY_META}' && activeTab === 'phz-catred-subtab'
                     ? 'phz-cluster-subtab' : window.dash_clientside.no_update;
             }}
             """,
             Output("phz-inner-tabs", "active_tab", allow_duplicate=True),
             Input("phz-pdf-plot", "figure"),
+            State("phz-inner-tabs", "active_tab"),
             prevent_initial_call=True,
+        )
+
+    def _setup_galaxy_z_callback(self):
+        """Galaxy z sub-tab: PHZ_MEDIAN histogram of the galaxies in the map view, with the
+        selected cluster's Z_CLUSTER. Drawn in the browser (window.cvGalaxyZ.refresh, in
+        ui/galaxy_z_hist.js) from the live map, which also has the current zoom and legend
+        state; it writes phz-galaxy-z-plot through set_props. Only while the sub-tab shows."""
+        self.app.clientside_callback(
+            """
+            function(activeTab, _relayout, _restyle, _figure, record, nbins, logY) {
+                if (activeTab !== 'phz-galaxy-subtab' || !window.cvGalaxyZ) {
+                    return window.dash_clientside.no_update;
+                }
+                window.cvGalaxyZ.refresh(record, nbins, !!logY);
+                return Date.now();
+            }
+            """,
+            Output("phz-galaxy-z-done", "data"),
+            Input("phz-inner-tabs", "active_tab"),
+            Input("cluster-plot", "relayoutData"),
+            Input("cluster-plot", "restyleData"),
+            Input("cluster-plot", "figure"),
+            Input("selected-cluster-merged-record", "data"),
+            Input("phz-galaxy-nbins-slider", "value"),
+            Input("phz-galaxy-logy-switch", "value"),
         )
 
     def _catalog_galaxy_pz(self, clickData, figure, algorithm):

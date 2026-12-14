@@ -272,6 +272,10 @@ class ClusterVisualizationApp:
             os.path.join(os.path.dirname(css_path), "cluster_context_menu.js"),
             "right-click menu script",
         )
+        galaxy_z_js = self._read_ui_file(
+            os.path.join(os.path.dirname(css_path), "galaxy_z_hist.js"),
+            "galaxy z histogram script",
+        )
         self.app.index_string = f"""
         <!DOCTYPE html>
         <html>
@@ -292,6 +296,9 @@ class ClusterVisualizationApp:
                     {{%renderer%}}
                     <script>
                     {context_js}
+                    </script>
+                    <script>
+                    {galaxy_z_js}
                     </script>
                 </footer>
             </body>
