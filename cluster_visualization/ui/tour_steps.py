@@ -45,7 +45,7 @@ TOUR_STEPS = {
     "quick": [
         {"element": "#cluster-plot", "title": "Main plot", "side": "bottom",
          "body": "Pan and zoom the sky; click a cluster to open its actions, or right-click it "
-                 "to zoom to it, copy its RA/Dec or tag it."},
+                 "to zoom to it (and select it), copy its RA/Dec or tag it."},
         {"element": "#view-mode-btn-group", "title": "View modes", "side": "bottom",
          "body": "Switch between the Standard scatter view and the Aladin sky view. "
                  "Aladin unlocks once the map is zoomed in far enough (a cue above the map shows how far)."},

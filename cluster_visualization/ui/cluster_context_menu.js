@@ -7,7 +7,7 @@
  * - window.cvFocusCluster(ra, dec, fov): centres the map on a position at the Aladin
  *   width ([view] aladin_enter_fov). Used by the right-click menu; meant to be reused
  *   by a later "browse clusters" mode.
- * - The right-click menu on cluster markers: Zoom to cluster, Cluster details (same as a
+ * - The right-click menu on cluster markers: Zoom to cluster (zooms and selects it, as a
  *   left click), Copy RA/Dec, Tag cluster > Good / Bad / Dubious / Remove tag.
  *
  * Dash state comes in through window.cvTaggedClusters and window.cvViewSettings (mirrored
@@ -333,13 +333,13 @@
                            ra.toFixed(4) + ', ' + dec.toFixed(4);
         menu.appendChild(head);
 
+        // Zoom to cluster also selects it (details panel + box, as a left click). Select
+        // first: the point's curveNumber refers to the figure as it is now, before the
+        // zoom can bring a viewport patch that rebuilds the cluster traces.
         menu.appendChild(item('Zoom to cluster', 'fa-search-plus', function () {
             closeMenu();
-            window.cvFocusCluster(ra, dec);
-        }));
-        menu.appendChild(item('Cluster details', 'fa-info-circle', function () {
-            closeMenu();
             selectCluster(point);
+            window.cvFocusCluster(ra, dec);
         }));
         menu.appendChild(item('Copy RA, Dec', 'fa-copy', function () {
             closeMenu();

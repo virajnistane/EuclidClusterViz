@@ -61,10 +61,9 @@ The clientside overlay callback in `callbacks/ui_callbacks.py` runs on every `re
 
 Right-clicking a cluster marker on the standard map opens a menu (`ui/cluster_context_menu.js`, inlined into the page by `src/cluster_dash_app.py`):
 
-1. **Zoom to cluster** — centres the map on the cluster at the `aladin_enter_fov` width, so the Aladin view becomes available. The zoom is `window.cvFocusCluster(ra, dec[, fov])`, reusable by other features.
-2. **Cluster details** — the same as a left click (writes the point to `cluster-plot.clickData`).
-3. **Copy RA, Dec** — copies `RA, Dec` in degrees (6 decimals).
-4. **Tag cluster ▸** Good / Bad / Dubious / Remove tag — the tags of the cluster panel; the current tag is ticked. The choice goes to the `cluster-context-tag` store, read by the tagging callback in `callbacks/cluster_modal_callbacks.py`.
+1. **Zoom to cluster** — selects the cluster as a left click does (details panel and yellow box; the point goes to `cluster-plot.clickData`), then centres the map on it at the `aladin_enter_fov` width, so the Aladin view becomes available. The zoom is `window.cvFocusCluster(ra, dec[, fov])`, reusable by other features.
+2. **Copy RA, Dec** — copies `RA, Dec` in degrees (6 decimals).
+3. **Tag cluster ▸** Good / Bad / Dubious / Remove tag — the tags of the cluster panel; the current tag is ticked. The choice goes to the `cluster-context-tag` store, read by the tagging callback in `callbacks/cluster_modal_callbacks.py`.
 
 Right-clicking anywhere else shows the browser's own menu. Escape, a click outside or the mouse wheel closes the menu.
 
