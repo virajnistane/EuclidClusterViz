@@ -104,6 +104,20 @@ cluster, choose **Galaxies** or **Clusters**, map its columns (RA and Dec requir
 **Filters → External catalogs** keeps only the clusters with (or without) a match in the chosen catalogs.
 See the [External Catalogs Guide](GALAXY_CATALOGS_GUIDE.md).
 
+### Browse Mode
+
+- **Browse** switch in the header, next to the view buttons: opens a table below the
+  map listing every cluster that passes the applied filters, over the whole sky
+  (render the map first).
+- Click a column header to sort (SNR descending by default; missing values last;
+  `#` gives the catalog order). The table shows 15 rows per page.
+- Click a row, use **◀** / **▶**, or press `k` / `j` to step through clusters. Each
+  one is selected as with a left click and zoomed to as with **Zoom to cluster**. In
+  the Aladin view, Aladin moves to it; in the Globe view, the map opens on it.
+- The table is refreshed after **Render** and **Apply filters**.
+
+See the [Browse Mode Guide](BROWSE_MODE_GUIDE.md).
+
 ### Globe View and Large Catalogs
 
 - **Globe** button in the header: whole-sky view with cluster density (HEALPix
@@ -153,6 +167,7 @@ For in-depth information on specific features:
 - **[Tile Caching & Controls](TILE_CACHING_AND_CONTROLS.md)** - CL-tile toggle, tile definition caching, performance
 - **[Zoom-Based Oval Rendering](ZOOM_BASED_OVAL_RENDERING.md)** - Matched cluster rendering with viewport indicator
 - **[View Modes](VIEW_MODE_SWITCHING_GUIDE.md)** - Standard, Globe and Aladin views
+- **[Browse Mode](BROWSE_MODE_GUIDE.md)** - Sortable table of the filtered clusters; step through them with j / k
 - **[Viewport Optimization](VIEWPORT_OPTIMIZATION.md)** - Cluster culling, density map, CATRED clipping
 - **[Disk Caching](DISK_CACHING_IMPLEMENTATION.md)** - Parquet catalog and members caches
 - **[Remote Access](https://github.com/virajnistane/EuclidClusterViz/blob/main/README.md#quick-remote-access-setup)** - SSH port forwarding setup

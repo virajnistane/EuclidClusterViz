@@ -90,8 +90,29 @@
         return null;
     }
 
+    // Browse mode: which view a browsed cluster is shown in
+    function browseFocusTarget(viewMode, hasAladin) {
+        if (viewMode === 'aladin' && hasAladin) return 'aladin';
+        if (viewMode === 'globe') return 'globe';
+        return 'map';
+    }
+
+    var NON_TEXT_INPUT = /^(checkbox|radio|button|range|submit|reset|file|color|image)$/i;
+
+    // j / k stay out of fields the user is typing in (inputs, dropdowns, an edited cell)
+    function isTypingTarget(el) {
+        if (!el) return false;
+        var tag = String(el.tagName || '').toUpperCase();
+        // Switches, checkboxes, radios and sliders keep focus after a click but take no text
+        if (tag === 'INPUT') return !NON_TEXT_INPUT.test(String(el.type || 'text'));
+        if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+        if (el.isContentEditable) return true;
+        return !!(el.closest && el.closest('.Select, .dash-dropdown, .dash-cell-value'));
+    }
+
     var api = {aladinCue: aladinCue, focusRanges: focusRanges, isClusterTrace: isClusterTrace,
-               clusterId: clusterId, currentTag: currentTag};
+               clusterId: clusterId, currentTag: currentTag,
+               browseFocusTarget: browseFocusTarget, isTypingTarget: isTypingTarget};
 
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -124,6 +145,87 @@
         });
         return true;
     };
+
+    // ---------------------------------------------------------------- browse mode
+
+    // Show a browsed cluster (callbacks/ui_callbacks.py, from browse-focus-store):
+    // - Aladin view: move Aladin there at once, and move the hidden map too so the
+    //   overlay callback rebuilds the Aladin markers around the new place;
+    // - Globe view: back to the map, then Zoom to cluster once it is laid out;
+    // - map: Zoom to cluster.
+    // Each browse step bumps this; a pending globe -> map zoom for an older step gives up
+    var focusSeq = 0;
+
+    window.cvBrowseFocus = function (ra, dec, viewMode) {
+        ra = Number(ra);
+        dec = Number(dec);
+        if (!isFinite(ra) || !isFinite(dec)) return false;
+        focusSeq += 1;
+        var target = browseFocusTarget(viewMode, !!window._aladinInstance);
+        if (target === 'aladin') {
+            try {
+                window._aladinInstance.gotoRaDec(ra, dec);
+                window._aladinInstance.setFov(aladinFov());
+            } catch (e) { /* the map move below still rebuilds the view */ }
+            window.cvFocusCluster(ra, dec);
+            return true;
+        }
+        if (target === 'globe') {
+            focusFromGlobe(ra, dec);
+            return true;
+        }
+        return window.cvFocusCluster(ra, dec);
+    };
+
+    // The map is hidden on the globe: show it, wait until it is drawn at its real size,
+    // then zoom. A plain relayout is enough here (as for the right-click Zoom to cluster):
+    // switching the view sends no new map figure, and the viewport patches that follow
+    // keep the ranges. The globe <-> map handoff (callbacks/sky_overview_callbacks.py)
+    // would read the map's old, wide ranges from the resize relayout and hand back to
+    // the globe, so its settle window is held open while the view switches.
+    function focusFromGlobe(ra, dec) {
+        var seq = focusSeq;
+        window._cvHandoffUntil = Date.now() + 1500;
+        window.dash_clientside.set_props('view-mode-store', {data: 'plotly'});
+        var done = false;
+        var tries = 0;
+        var retrying = false;
+        function go(fromRetry) {
+            if (done || seq !== focusSeq) return;
+            var gd = plotDiv();
+            if (!gd || !gd._fullLayout || gd.offsetParent === null) {
+                // One retry chain only, whichever of afterplot / the timer came first
+                if (retrying && !fromRetry) return;
+                retrying = true;
+                if (tries++ < 30) setTimeout(function () { go(true); }, 50);
+                return;
+            }
+            done = true;
+            window._cvHandoffUntil = Date.now() + 600;
+            var zoom = function () { if (seq === focusSeq) window.cvFocusCluster(ra, dec); };
+            try {
+                var p = window.Plotly.Plots.resize(gd);
+                if (p && typeof p.then === 'function') p.then(zoom, zoom); else zoom();
+            } catch (e) { zoom(); }
+        }
+        var gd0 = plotDiv();
+        if (gd0 && typeof gd0.once === 'function') gd0.once('plotly_afterplot', function () { go(false); });
+        setTimeout(function () { go(false); }, 400);
+    }
+
+    // j / k: next / previous cluster while Browse is on (window.cvBrowseOn is mirrored
+    // from the switch). Arrow keys are left to the table's own cell navigation.
+    document.addEventListener('keydown', function (e) {
+        if (!window.cvBrowseOn || menu) return;
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat) return;
+        if (e.defaultPrevented || e.isComposing || isTypingTarget(e.target)) return;
+        if (document.querySelector('.modal.show, .offcanvas.show')) return;
+        var key = (e.key || '').toLowerCase();
+        var delta = key === 'j' ? 1 : (key === 'k' ? -1 : 0);
+        if (!delta || !window.dash_clientside) return;
+        e.preventDefault();
+        window.dash_clientside.set_props('browse-key-store', {data: {delta: delta, ts: Date.now()}});
+    });
 
     // ---------------------------------------------------------------- right-click menu
 

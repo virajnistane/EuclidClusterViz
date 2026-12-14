@@ -5,7 +5,7 @@ Contains the main Dash layout definition orchestrating all UI components.
 """
 
 import dash_bootstrap_components as dbc
-from dash import dcc, html
+from dash import dash_table, dcc, html
 
 from .sidebar_sections import SidebarSections
 from .tour_steps import EXTRA_TOURS, SECTION_TITLES
@@ -238,6 +238,9 @@ class AppLayout:
                                                     id="status-toast-outer",
                                                     className="status-toast-container",
                                                 ),
+                                                # Browse mode (header switch): outside the view
+                                                # containers so it shows under every view
+                                                AppLayout._create_browse_panel(),
                                             ],
                                             xs=12, xl=8,
                                             className="plot-col",
@@ -505,6 +508,14 @@ class AppLayout:
                                 # chosen there, and a sink for the store mirrors the menu reads
                                 dcc.Store(id="cluster-context-tag", data=None),
                                 dcc.Store(id="cluster-context-mirror", data=None),
+                                # Browse mode: table order / page / current cluster (server),
+                                # the cluster to zoom to ({id, ra, dec, ts}, server -> browser),
+                                # a j / k press ({delta, ts}, browser -> server) and a sink
+                                # for the clientside zoom callback
+                                dcc.Store(id="browse-state-store", data=None),
+                                dcc.Store(id="browse-focus-store", data=None),
+                                dcc.Store(id="browse-key-store", data=None),
+                                dcc.Store(id="browse-focus-done", data=None),
                                 # Viewport culling: current zoom window and the window whose
                                 # clusters were last sent; a counter asks for a re-cull patch
                                 dcc.Store(id="view-bounds-store", data=None),
@@ -530,6 +541,92 @@ class AppLayout:
             ],
             fluid=True,
             className="px-3 pb-3",
+        )
+
+    @staticmethod
+    def _create_browse_panel():
+        """Browse mode: a sortable, paged table of the filtered clusters below the map.
+
+        Hidden until the header's Browse switch is on (ui_callbacks show/hide callback).
+        Rows, columns, paging and the current-row highlight come from the server
+        (callbacks/browse_callbacks.py); picking a row, the arrows or j / k zoom to the
+        cluster (ui/cluster_context_menu.js window.cvBrowseFocus).
+        """
+        return html.Div(
+            [
+                html.Div(
+                    [
+                        html.Button(
+                            "◀",
+                            id="browse-prev-btn",
+                            n_clicks=0,
+                            type="button",
+                            title="Previous cluster (k)",
+                            className="btn btn-sm btn-outline-secondary browse-nav-btn",
+                            **{"aria-label": "Previous cluster"},
+                        ),
+                        html.Button(
+                            "▶",
+                            id="browse-next-btn",
+                            n_clicks=0,
+                            type="button",
+                            title="Next cluster (j)",
+                            className="btn btn-sm btn-outline-secondary browse-nav-btn",
+                            **{"aria-label": "Next cluster"},
+                        ),
+                        html.Span(
+                            id="browse-summary",
+                            children="Render the map to browse clusters",
+                            className="browse-summary",
+                            role="status",
+                        ),
+                        html.Span(
+                            [html.Kbd("j"), " / ", html.Kbd("k"), " next / previous"],
+                            className="browse-keys",
+                            **{"aria-hidden": "true"},
+                        ),
+                    ],
+                    className="browse-toolbar",
+                ),
+                dash_table.DataTable(
+                    id="browse-table",
+                    data=[],
+                    columns=[],
+                    sort_action="custom",
+                    sort_mode="single",
+                    sort_by=[{"column_id": "SNR_CLUSTER", "direction": "desc"}],
+                    page_action="custom",
+                    page_size=15,
+                    page_current=0,
+                    page_count=0,
+                    cell_selectable=True,
+                    style_as_list_view=True,
+                    # The header row sticks via CSS (.browse-panel th), not fixed_rows,
+                    # which splits the table in two and misaligns columns with custom paging
+                    style_table={"maxHeight": "440px", "overflowY": "auto", "overflowX": "auto"},
+                    style_header={
+                        "backgroundColor": "var(--cv-surface-2)",
+                        "color": "var(--cv-text-muted)",
+                        "fontWeight": 600,
+                        "borderBottom": "1px solid var(--cv-border-strong)",
+                    },
+                    style_cell={
+                        "fontFamily": "inherit",
+                        "fontSize": "0.8125rem",
+                        "fontVariantNumeric": "tabular-nums",
+                        "padding": "4px 10px",
+                        "color": "var(--cv-text)",
+                        "backgroundColor": "var(--cv-surface)",
+                        "borderBottom": "1px solid var(--cv-border)",
+                        "textAlign": "right",
+                        "whiteSpace": "nowrap",
+                        "cursor": "pointer",
+                    },
+                ),
+            ],
+            id="browse-panel",
+            className="browse-panel",
+            style={"display": "none"},
         )
 
     @staticmethod

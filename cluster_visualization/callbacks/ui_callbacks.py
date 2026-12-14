@@ -2133,15 +2133,63 @@ class UICallbacks:
         # (ui/cluster_context_menu.js keeps no Dash state of its own)
         self.app.clientside_callback(
             """
-            function(tagged, settings) {
+            function(tagged, settings, browseOn) {
                 window.cvTaggedClusters = Array.isArray(tagged) ? tagged : [];
                 window.cvViewSettings = settings || {};
+                // j / k step through the browse table only while Browse is on
+                window.cvBrowseOn = !!browseOn;
                 return window.dash_clientside.no_update;
             }
             """,
             Output("cluster-context-mirror", "data"),
             Input("tagged-clusters-store", "data"),
             Input("sky-view-settings", "data"),
+            Input("browse-mode-switch", "value"),
+        )
+
+        # Browse switch -> the cluster table below the map. The map keeps its height
+        # (the page scrolls); resize it once the panel is laid out in case a scrollbar
+        # appeared and narrowed the column.
+        self.app.clientside_callback(
+            """
+            function(on) {
+                var gd = null;
+                var host = document.getElementById('cluster-plot');
+                if (host) gd = host.classList.contains('js-plotly-plot') ? host
+                               : host.querySelector('.js-plotly-plot');
+                if (gd && window.Plotly && window.Plotly.Plots) {
+                    requestAnimationFrame(function() {
+                        if (gd._fullLayout && gd.offsetParent !== null) {
+                            try { window.Plotly.Plots.resize(gd); } catch (e) {}
+                        }
+                    });
+                }
+                return [{display: on ? 'block' : 'none'},
+                        on ? 'browse-panel is-open' : 'browse-panel'];
+            }
+            """,
+            Output("browse-panel", "style"),
+            Output("browse-panel", "className"),
+            Input("browse-mode-switch", "value"),
+        )
+
+        # Browse: show the cluster the server picked (a row, the arrows or j / k) in the
+        # current view (ui/cluster_context_menu.js window.cvBrowseFocus)
+        self.app.clientside_callback(
+            """
+            function(focus, viewMode) {
+                var NU = window.dash_clientside.no_update;
+                if (!focus || focus.ra == null || focus.dec == null) return NU;
+                var ra = Number(focus.ra), dec = Number(focus.dec);
+                if (!isFinite(ra) || !isFinite(dec) || !window.cvBrowseFocus) return NU;
+                window.cvBrowseFocus(ra, dec, viewMode);
+                return focus.ts != null ? focus.ts : Date.now();
+            }
+            """,
+            Output("browse-focus-done", "data"),
+            Input("browse-focus-store", "data"),
+            State("view-mode-store", "data"),
+            prevent_initial_call=True,
         )
 
         # Populate mask-hips-path-store: convert filesystem path → HTTP URL served by Flask.

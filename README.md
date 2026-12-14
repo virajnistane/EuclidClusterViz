@@ -239,6 +239,7 @@ The setup script registers Bash completion for `launch.sh` in `~/.bashrc`. Open 
 - **HEALPix Mask Overlay**: Effective coverage footprint visualization with configurable opacity
 - **Globe Sky Overview**: Whole-sky view with filtered cluster density as HEALPix cells and CL-tile outlines; zooming in hands over to the 2-D map at the same place and back
 - **Large Catalogs**: The sky map sends only the clusters around the current view and switches to a density map when the visible area holds too many
+- **Browse Mode**: A header switch opens a sortable, paged table of every cluster that passes the applied filters (whole sky). Picking a row, ◀ / ▶ or `j` / `k` selects the cluster as a left click would and zooms to it in the current view ([guide](cluster_visualization/docs/BROWSE_MODE_GUIDE.md))
 - **External Catalogs**: Add any galaxy catalog (NED spec-z, Euclid spec-z, other surveys) or cluster catalog (SPT, Planck, ACT, eROSITA, redMaPPer…) from a path on the cluster by mapping its columns; galaxies get CATRED matches by OBJECT_ID or position and their spec-z on the p(z) plot; clusters are cross-matched with the Euclid clusters (radius and Δz/(1+z)), linked on the map and listed in the cluster card; a "with / without a match" cluster filter covers both ([guide](cluster_visualization/docs/GALAXY_CATALOGS_GUIDE.md))
 - **PHZ Analysis**: Interactive photometric redshift probability distribution plots with improved click detection and a cluster-data sub-tab that follows algorithm, viewport, SNR, redshift, and uploaded ID filters
 
@@ -439,7 +440,7 @@ python cluster_visualization/src/cluster_dash_app.py --help
 The app opens with a tabbed interface:
 
 #### **Main Visualization Tab**
-The header toggle switches between **Standard View** (the 2-D sky map), **Globe** (whole-sky density overview) and **Aladin View** (enabled once the map is zoomed in to `aladin_enter_fov`, 0.25° by default; right-click a cluster > **Zoom to cluster** gets there).
+The header toggle switches between **Standard View** (the 2-D sky map), **Globe** (whole-sky density overview) and **Aladin View** (enabled once the map is zoomed in to `aladin_enter_fov`, 0.25° by default; right-click a cluster > **Zoom to cluster** gets there). The **Browse** switch beside them opens a table of the filtered clusters below the map, to step through them one by one ([guide](cluster_visualization/docs/BROWSE_MODE_GUIDE.md)).
 
 The sidebar starts with the **Render clusters** button (later **Re-render · <algorithm>**), followed by collapsible sections:
 - **Catalog**: Detection algorithm (PZWAV, AMICO, or PZWAV and AMICO), CL-tile information, unmerged clusters

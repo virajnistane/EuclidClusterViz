@@ -68,6 +68,16 @@ Right-clicking a cluster marker on the standard map opens a menu (`ui/cluster_co
 
 Right-clicking anywhere else shows the browser's own menu. Escape, a click outside or the mouse wheel closes the menu.
 
+## Browsing Clusters in the Aladin View
+
+The header's **Browse** switch (next to the view buttons) opens a table of the filtered clusters below the view. It stays open in the Aladin view, so you can go through the clusters without leaving Aladin. A row, ◀ / ▶ or `j` / `k` runs `window.cvBrowseFocus(ra, dec, viewMode)` (`ui/cluster_context_menu.js`):
+
+1. **Aladin moves at once**: `gotoRaDec(ra, dec)`, then `setFov` to `aladin_enter_fov`.
+2. **The hidden standard map moves too** (`window.cvFocusCluster`). The overlay callback then rebuilds the Aladin markers (clusters, CATRED, catalogs within 2 × the view width) around the new position.
+3. **The cluster is selected** as with a left click: its details open in the cluster panel.
+
+From the Standard map, the same step zooms the map to `aladin_enter_fov`, so the Aladin view becomes available. See [BROWSE_MODE_GUIDE.md](BROWSE_MODE_GUIDE.md).
+
 ---
 
 ## Available Sky Surveys

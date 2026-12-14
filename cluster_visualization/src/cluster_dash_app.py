@@ -187,6 +187,7 @@ logger.debug("Visualization modules loaded")
 # Import callback modules
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
 from callbacks.aladin_callbacks import AladinCallbacks
+from callbacks.browse_callbacks import BrowseCallbacks
 from callbacks.catalog_callbacks import CatalogCallbacks
 from callbacks.catred_callbacks import CATREDCallbacks
 from callbacks.cluster_modal_callbacks import ClusterModalCallbacks
@@ -408,6 +409,11 @@ class ClusterVisualizationApp:
 
             # Globe overview (HEALPix density + CL-tile outlines)
             self.sky_overview_callbacks = SkyOverviewCallbacks(
+                self.app, self.data_loader, self.trace_creator
+            )
+
+            # Browse mode: sortable table of the filtered clusters, steps select them
+            self.browse_callbacks = BrowseCallbacks(
                 self.app, self.data_loader, self.trace_creator
             )
 

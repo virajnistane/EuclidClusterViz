@@ -1381,3 +1381,163 @@ body {
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------- Browse mode */
+/* Header switch (ui/esasky_view.py) and the cluster table under the map
+   (ui/layout.py #browse-panel). Rows, paging and the current-row highlight come
+   from callbacks/browse_callbacks.py; j / k from ui/cluster_context_menu.js. */
+
+.browse-switch-wrap {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  margin-left: 0.75rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--cv-border);
+}
+
+.browse-switch.form-check.form-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 0;
+  margin: 0;
+  padding-left: 0;
+}
+
+.browse-switch .form-check-input {
+  float: none;
+  margin: 0;
+  cursor: pointer;
+}
+
+.browse-switch .form-check-label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--cv-text);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.browse-panel {
+  margin-top: 0.75rem;
+  border: 1px solid var(--cv-border);
+  border-radius: 10px;
+  background: var(--cv-surface);
+  overflow: hidden;
+}
+
+.browse-panel.is-open {
+  animation: cv-view-fade-in 150ms ease-out;
+}
+
+.browse-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--cv-border);
+  background: var(--cv-surface-2);
+}
+
+.browse-nav-btn.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.browse-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  color: var(--cv-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.browse-keys {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  color: var(--cv-text-muted);
+  white-space: nowrap;
+}
+
+.browse-keys kbd {
+  padding: 1px 5px;
+  font-size: 0.6875rem;
+  color: var(--cv-text);
+  background: var(--cv-surface);
+  border: 1px solid var(--cv-border-strong);
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+@media (max-width: 575.98px) {
+  .browse-keys {
+    display: none;
+  }
+}
+
+/* DataTable theme variables: app accent, no tinted selection (the current row is
+   highlighted by the server through style_data_conditional) */
+.browse-panel .dash-table-container {
+  --accent: var(--cv-accent);
+  --selected-background: transparent;
+  --hover: var(--cv-surface-2);
+  --border: var(--cv-border);
+  --text-color: var(--cv-text);
+  margin: 0;
+}
+
+/* Header stays visible while the rows scroll (instead of fixed_rows) */
+.browse-panel .dash-spreadsheet-container .dash-spreadsheet-inner th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+/* Hover tints over any row background, so it never hides the current-row colour */
+.browse-panel .dash-spreadsheet-container .dash-spreadsheet-inner tr:hover td {
+  box-shadow: inset 0 0 0 9999px rgba(29, 33, 39, 0.04);
+}
+
+/* Active cell: a thin accent outline instead of the default heavy border */
+.browse-panel .dash-spreadsheet-container .dash-spreadsheet-inner td.focused {
+  outline: 1px solid var(--cv-accent-soft);
+  outline-offset: -1px;
+}
+
+.browse-panel .previous-next-container {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.8125rem;
+}
+
+.browse-panel .previous-next-container button {
+  color: var(--cv-accent);
+}
+
+.browse-panel .previous-next-container button:disabled {
+  color: var(--cv-border-strong);
+}
+
+/* The panel lengthens the plot column: keep the status panel over the map's
+   bottom-left (every view is --cv-workspace-h tall) instead of over the table */
+.plot-col:has(> .browse-panel.is-open) .status-toast-container {
+  top: calc(var(--cv-workspace-h) - 52px);
+  bottom: auto;
+  transform: translateY(-100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .browse-panel.is-open {
+    animation: none;
+  }
+}

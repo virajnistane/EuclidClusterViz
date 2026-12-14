@@ -59,6 +59,33 @@ FILTER_STATES = [
     State("catalog-filter-mode", "value"),
 ]
 
+# Keys of a filter-values dict (see effective_filter_values), one per FILTER_STATES entry:
+# the control id for a "value", "<id>.<prop>" otherwise (the two upload properties)
+FILTER_KEYS = tuple(
+    s.component_id if s.component_property == "value" else f"{s.component_id}.{s.component_property}"
+    for s in FILTER_STATES
+)
+MATCHING_KEY = "matching-clusters-switch"
+UPLOAD_CONTENTS_KEY = "idcluster-upload.contents"
+UPLOAD_FILENAME_KEY = "idcluster-upload.filename"
+# Slider ranges an algorithm switch drops (they belong to the previous catalog)
+RANGE_KEYS = (
+    "snr-range-slider-pzwav",
+    "snr-range-slider-amico",
+    "redshift-range-slider",
+    "richness-range-slider-zp",
+    "richness-range-slider-rs",
+)
+
+
+def applied_fingerprint(applied):
+    """Stable digest of an applied-filters-store snapshot (same in every worker process)."""
+    import hashlib
+    import json
+
+    text = json.dumps(applied, sort_keys=True, default=str)
+    return hashlib.md5(text.encode("utf-8")).hexdigest()
+
 
 def cull_settings(trace_creator, data, view_store):
     """(view_bounds, cull) for drawing the clusters of ``data``.
@@ -634,6 +661,40 @@ class MainPlotCallbacks:
             catalog_filter_mode=catalog_filter_mode or "with",
         )
 
+    @staticmethod
+    def effective_filter_values(applied, live):
+        """Filter values of the last Render / Apply: ``live`` with ``applied`` laid over it.
+
+        ``live`` maps FILTER_KEYS (and optionally MATCHING_KEY) to the controls' current
+        values; ``applied`` is the applied-filters-store snapshot. Each control takes its
+        applied value when the snapshot has it. The snapshot keeps the uploaded ID list
+        only as "filename:len", so the upload stays the live one, dropped when the
+        snapshot had none. Without a snapshot the live values are returned unchanged.
+        """
+        values = dict(live)
+        if not applied:
+            return values
+        for key, value in live.items():
+            if key in (UPLOAD_CONTENTS_KEY, UPLOAD_FILENAME_KEY):
+                continue
+            values[key] = applied.get(key, value)
+        if applied.get("idcluster-upload") is None:
+            values[UPLOAD_CONTENTS_KEY] = None
+        return values
+
+    @classmethod
+    def filter_kwargs_from_values(cls, values, drop_ranges=False):
+        """_resolve_filter_kwargs for a filter-values dict keyed by FILTER_KEYS.
+
+        ``drop_ranges`` draws without slider range cuts, as the map does right after an
+        algorithm switch (see update_plot_options).
+        """
+        values = dict(values)
+        if drop_ranges:
+            for key in RANGE_KEYS:
+                values[key] = None
+        return cls._resolve_filter_kwargs(*(values.get(key) for key in FILTER_KEYS))
+
     def _count_selected(self, data, kw, fallback):
         """Merged clusters passing every filter, as on the map (same rows the globe counts).
 
@@ -1032,42 +1093,36 @@ class MainPlotCallbacks:
             # Filters change the plot only via Apply filters: redraw display options
             # with the filter values of the last render, not the controls' pending values
             if applied_filters:
-                matching_clusters = applied_filters.get("matching-clusters-switch", matching_clusters)
-                snr_range_pzwav = applied_filters.get("snr-range-slider-pzwav", snr_range_pzwav)
-                snr_range_amico = applied_filters.get("snr-range-slider-amico", snr_range_amico)
-                redshift_range = applied_filters.get("redshift-range-slider", redshift_range)
-                richness_range_zp = applied_filters.get("richness-range-slider-zp", richness_range_zp)
-                richness_range_rs = applied_filters.get("richness-range-slider-rs", richness_range_rs)
-                flag_quality_zp = applied_filters.get("flag-quality-zp-checklist", flag_quality_zp)
-                flag_quality_rs = applied_filters.get("flag-quality-rs-checklist", flag_quality_rs)
-                richness_mode = applied_filters.get("richness-mode-radio", richness_mode)
-                snr_include_missing_pzwav = applied_filters.get(
-                    "snr-include-missing-pzwav", snr_include_missing_pzwav
-                )
-                snr_include_missing_amico = applied_filters.get(
-                    "snr-include-missing-amico", snr_include_missing_amico
-                )
-                redshift_include_missing = applied_filters.get(
-                    "redshift-include-missing", redshift_include_missing
-                )
-                richness_include_missing_zp = applied_filters.get(
-                    "richness-include-missing-zp", richness_include_missing_zp
-                )
-                richness_include_missing_rs = applied_filters.get(
-                    "richness-include-missing-rs", richness_include_missing_rs
-                )
-                catalog_filter_ids = applied_filters.get("catalog-filter-dropdown", catalog_filter_ids)
-                catalog_filter_mode = applied_filters.get(
-                    "catalog-filter-mode", catalog_filter_mode
-                )
-                if applied_filters.get("idcluster-upload") is None:
-                    idcluster_upload_contents = None
+                live = dict(zip(FILTER_KEYS, (
+                    snr_range_pzwav, snr_range_amico,
+                    snr_include_missing_pzwav, snr_include_missing_amico,
+                    redshift_range, redshift_include_missing,
+                    richness_range_zp, richness_range_rs,
+                    richness_include_missing_zp, richness_include_missing_rs,
+                    richness_mode, flag_quality_zp, flag_quality_rs,
+                    idcluster_upload_contents, idcluster_upload_filename,
+                    catalog_filter_ids, catalog_filter_mode,
+                )))
+                live[MATCHING_KEY] = matching_clusters
+                values = self.effective_filter_values(applied_filters, live)
+                (
+                    snr_range_pzwav, snr_range_amico,
+                    snr_include_missing_pzwav, snr_include_missing_amico,
+                    redshift_range, redshift_include_missing,
+                    richness_range_zp, richness_range_rs,
+                    richness_include_missing_zp, richness_include_missing_rs,
+                    richness_mode, flag_quality_zp, flag_quality_rs,
+                    idcluster_upload_contents, idcluster_upload_filename,
+                    catalog_filter_ids, catalog_filter_mode,
+                ) = (values[key] for key in FILTER_KEYS)
+                matching_clusters = values[MATCHING_KEY]
 
             # New algorithm: the applied SNR / redshift / richness ranges belong to the previous
             # catalog (with PZWAV shown, the AMICO SNR range is a 0-100 placeholder) and would
             # hide clusters of this one. Its sliders are being reset to its full range, so draw
             # without range cuts, as those sliders will show.
-            if dash.callback_context.triggered_id == "algorithm-dropdown":
+            ranges_dropped = dash.callback_context.triggered_id == "algorithm-dropdown"
+            if ranges_dropped:
                 snr_range_pzwav = snr_range_amico = redshift_range = None
                 richness_range_zp = richness_range_rs = None
 
@@ -1324,10 +1379,15 @@ class MainPlotCallbacks:
                 self._log_figure_size(fig, data)
 
                 # Options change: same catalog, so no rendered_at (the view stays where it is)
-                return fig, empty_phz_fig, status, {
+                meta = {
                     "algorithm": algorithm, "cull": cull,
                     "span": catalog_span_deg(data),
                 }
+                if ranges_dropped:
+                    # The map was drawn without range cuts for these applied filters; the
+                    # browse table does the same until the next Render / Apply changes them
+                    meta["ranges_dropped_for"] = applied_fingerprint(applied_filters)
+                return fig, empty_phz_fig, status, meta
 
             except Exception as e:
                 error_status = dbc.Alert(f"Error updating: {str(e)}", color="warning")

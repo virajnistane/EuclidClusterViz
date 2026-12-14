@@ -97,16 +97,22 @@ class ClusterModalCallbacks:
                 Output("selected-cluster-box-coords", "data"),
             ],
             [Input("cluster-plot", "clickData"),
-             Input("aladin-click-store", "data")],
+             Input("aladin-click-store", "data"),
+             # Browse mode: a row picked or stepped to selects its cluster as a click would
+             Input("browse-focus-store", "data")],
             [State("algorithm-dropdown", "value"), State("cluster-plot", "figure")],
             prevent_initial_call=True,
         )
-        def handle_cluster_click(clickData, aladin_click, algorithm, figure):
-            """Handle cluster point clicks from Plotly figure or Aladin Lite."""
+        def handle_cluster_click(clickData, aladin_click, browse_focus, algorithm, figure):
+            """Handle cluster point clicks from Plotly figure, Aladin Lite or browse mode."""
             ctx = callback_context
             triggered_id = ctx.triggered[0]["prop_id"].split(".")[0] if ctx.triggered else None
 
             no_change = (dash.no_update,) * 6
+
+            # --- Browse mode row: resolved by its cluster ID ---
+            if triggered_id == "browse-focus-store":
+                return self._browse_selection(browse_focus, algorithm) or no_change
 
             # --- Aladin Lite click ---
             if triggered_id == "aladin-click-store" and aladin_click:
@@ -205,6 +211,45 @@ class ClusterModalCallbacks:
                 tab_content, "cluster-tab", merged_record,
                 {"ra": ra, "dec": dec},
             )
+
+    def _browse_selection(self, focus, algorithm):
+        """handle_cluster_click outputs for a browse-focus-store value, or None.
+
+        Same synthetic point as an Aladin click ([snr, z, det, id] row with only the ID),
+        so the merged record is found by ID_UNIQUE_CLUSTER (RA/Dec as the fallback).
+        """
+        if not focus:
+            return None
+        ra, dec, cluster_id = focus.get("ra"), focus.get("dec"), focus.get("id")
+        if ra is None or dec is None:
+            return None
+
+        point = {"x": ra, "y": dec, "customdata": [None, None, None, cluster_id]}
+        merged_record, resolution_note = self._resolve_merged_record_for_click(point, algorithm)
+        merged_cluster_id = merged_record.get("ID_UNIQUE_CLUSTER") if merged_record else None
+        snr = merged_record.get("SNR_CLUSTER", "N/A") if merged_record else "N/A"
+        redshift = merged_record.get("Z_CLUSTER", "N/A") if merged_record else "N/A"
+        tile = self._tile_for_cluster(algorithm, merged_cluster_id)
+
+        self.selected_cluster = {
+            "ra": ra, "dec": dec, "snr": snr, "redshift": redshift,
+            "algorithm": algorithm, "trace_name": "Browse",
+            "merged_record": merged_record, "merged_cluster_id": merged_cluster_id,
+            "resolution_note": resolution_note,
+        }
+        logger.info(f"Cluster selected (Browse): ID={cluster_id}, RA={ra:.3f}, Dec={dec:.3f}")
+
+        snr_str = f"{snr:.2f}" if isinstance(snr, float) else str(snr)
+        z_str = f"{redshift:.2f}" if isinstance(redshift, float) else str(redshift)
+        tab_content = self._build_cluster_tab_content(
+            ra, dec, snr_str, z_str, algorithm, merged_cluster_id, resolution_note,
+            merged_record=merged_record, tile=tile,
+        )
+        return (
+            {"display": "none"}, {"display": "block"},
+            tab_content, "cluster-tab", merged_record,
+            {"ra": ra, "dec": dec},
+        )
 
     def _tile_for_cluster(self, algorithm, cluster_id):
         """CL tile of a merged cluster (shown in the card; markers no longer carry it)."""

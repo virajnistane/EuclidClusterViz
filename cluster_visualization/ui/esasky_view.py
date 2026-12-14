@@ -54,6 +54,23 @@ def create_view_mode_toggle() -> html.Div:
                 target="view-mode-globe-btn",
                 placement="bottom",
             ),
+            # Browse mode: a sortable table of the filtered clusters below the map
+            # (ui/layout.py #browse-panel); a row, the arrows or j / k zoom to a cluster
+            html.Div(
+                dbc.Switch(
+                    id="browse-mode-switch",
+                    value=False,
+                    label="Browse",
+                    class_name="browse-switch mb-0",
+                ),
+                id="browse-switch-wrap",
+                className="browse-switch-wrap",
+            ),
+            dbc.Tooltip(
+                "Step through clusters in table order (j / k)",
+                target="browse-switch-wrap",
+                placement="bottom",
+            ),
             dcc.Store(id="view-mode-store", data="plotly"),
         ],
         className="d-flex justify-content-center align-items-center",
