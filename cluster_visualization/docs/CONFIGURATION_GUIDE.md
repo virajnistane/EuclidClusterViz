@@ -84,8 +84,14 @@ amico_output_dir = outvn_mergedetcat_rr2south_AMICO_3
 
 # Common files
 catred_fileinfo_csv = catred_fileinfo.csv
-catred_polygons_pkl = catred_polygons_by_tileid.pkl
+catred_polygons_pkl = catred_polygons_by_mertileid.pkl
 ```
+
+The CATRED tile polygons are kept next to `catred_fileinfo.csv` in
+`catred_polygons_by_mertileid.pkl`, keyed by MER tile ID, so the CSV can be rewritten in
+any row order. The app makes this file on first start: from the older
+`catred_polygons_by_tileid.pkl` (keyed by CSV row) when that still matches the CSV's tile
+centres, else from the CATRED XMLs. The older file is left as it is.
 
 The file-info CSVs (one row per MER tile: XML, FITS, dataset release, creation date)
 can be written for any product with `scripts/make_fileinfo_csv.py`, e.g.

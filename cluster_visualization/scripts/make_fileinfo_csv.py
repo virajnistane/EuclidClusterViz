@@ -84,7 +84,7 @@ def log(msg):
     if tqdm is not None:
         tqdm.write(str(msg), file=sys.stderr)
     else:
-        print(msg, file=sys.stderr)
+        sys.stderr.write(f"{msg}\n")
 
 
 def progress_bar(enabled, **kwargs):

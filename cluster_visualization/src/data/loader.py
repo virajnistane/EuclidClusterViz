@@ -43,6 +43,56 @@ except ImportError:
 # Member-catalog columns the app reads; the cache keeps only these
 MEMBER_COLUMNS = ("ID_UNIQUE_CLUSTER", "OBJECT_ID", "PMEM_ZP", "PMEM_RS")
 
+# CATRED tile polygons: {mertileid: Polygon}, and the legacy {CSV row uid: Polygon}
+CATRED_POLYGONS_PKL = "catred_polygons_by_mertileid.pkl"
+CATRED_POLYGONS_LEGACY_PKL = "catred_polygons_by_tileid.pkl"
+_MIN_MERTILE_ID = 10**8  # MER tile IDs have 9 digits; legacy keys are row numbers
+
+
+def _read_polygon_pickle(path: str) -> Optional[Dict[int, Any]]:
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, "rb") as f:
+            polygons = pickle.load(f)
+    except Exception as e:
+        logger.warning(f"Could not read CATRED polygons from {path}: {e}")
+        return None
+    return polygons if isinstance(polygons, dict) else None
+
+
+def _write_polygon_pickle(path: str, polygons: Dict[int, Any]) -> None:
+    try:
+        with open(path, "wb") as f:
+            pickle.dump(polygons, f)
+        logger.info(f"Saved {len(polygons)} CATRED tile polygons to {path}")
+    except OSError as e:  # e.g. a shared data folder without write access
+        logger.warning(f"Could not save CATRED polygons to {path}: {e}")
+
+
+def _keyed_by_tile(polygons: Dict[Any, Any]) -> bool:
+    return bool(polygons) and all(isinstance(k, (int, np.integer)) and k >= _MIN_MERTILE_ID for k in polygons)
+
+
+def _polygons_from_uid_pickle(df: pd.DataFrame, by_uid: Dict[Any, Any]) -> Optional[Dict[int, Any]]:
+    """{mertileid: Polygon} from a legacy {uid: Polygon}, or None unless it fits ``df``.
+
+    It fits when every row with a polygon has the polygon centred on its tile centre
+    (ra_center, dec_center); without those columns the match cannot be checked."""
+    if not {"ra_center", "dec_center"} <= set(df.columns):
+        return None
+    joined = df.assign(_polygon=pd.Series(by_uid, dtype=object)).dropna(subset=["_polygon"])
+    checked = joined.dropna(subset=["ra_center", "dec_center"])
+    if len(checked) < 0.5 * len(df):
+        return None
+    centroids = np.array([[p.centroid.x, p.centroid.y] for p in checked["_polygon"]])
+    dra = (centroids[:, 0] - checked["ra_center"].to_numpy() + 180.0) % 360.0 - 180.0
+    offset = np.hypot(dra * np.cos(np.radians(checked["dec_center"].to_numpy())),
+                      centroids[:, 1] - checked["dec_center"].to_numpy())
+    if (offset > 0.5).any():
+        return None
+    return {int(t): p for t, p in zip(joined["mertileid"], joined["_polygon"])}
+
 
 def _snr_range(rows: np.ndarray) -> Tuple[Optional[float], Optional[float]]:
     """(min, max) SNR_CLUSTER of ``rows``; (None, None) when there are none (a catalog with
@@ -1040,7 +1090,7 @@ class DataLoader:
         if self.use_disk_cache and self.disk_cache is not None:
             cache_key = "catred_fileinfo"
             catred_dir = self._get_catred_dir(paths)
-            source_files = [catred_dir] if os.path.exists(catred_dir) else []
+            source_files = self._catred_cache_sources(paths, catred_dir)
 
             cached = self.disk_cache.get(cache_key, source_files)
             if cached is not None:
@@ -1049,7 +1099,6 @@ class DataLoader:
         # Cache miss - load or generate data
         catred_fileinfo_csv = paths["catred_fileinfo_csv"]
         catred_polygon_pkl = paths["catred_polygon_pkl"]
-        regenerate = False
 
         # Get catred directory from config
         if self.config and hasattr(self.config, "catred_dir"):
@@ -1086,7 +1135,6 @@ class DataLoader:
                     logger.warning(
                         "Number of entries in catred_fileinfo.csv does not match number of CATRED XML files. Regenerating."
                     )
-                    regenerate = True
                     catred_fileinfo_df = self._generate_catred_fileinfo(
                         paths, catredxmlfiles=catredxmlfiles, add_mertile_radec_center=False
                     )
@@ -1097,34 +1145,17 @@ class DataLoader:
             logger.info(f"catred_fileinfo.csv not found in {os.path.dirname(catred_fileinfo_csv)}; generating it")
             catred_fileinfo_df = self._generate_catred_fileinfo(paths)
 
-        # Load polygon data or generate it if it doesn't exist
-        if os.path.exists(catred_polygon_pkl) and not catred_fileinfo_df.empty:
-            with open(catred_polygon_pkl, "rb") as f:
-                catred_polygon_info = pickle.load(f)
-            catred_fileinfo_df["polygon"] = pd.Series(catred_polygon_info)
-            logger.debug("Loaded catred polygons")
-
-            # Diagnostic: Check pickle structure and alignment
-            if isinstance(catred_polygon_info, dict):
-                logger.debug(f"Polygon pickle structure - dict with {len(catred_polygon_info)} entries")
-                sample_keys = list(catred_polygon_info.keys())[:3]
-                logger.debug(f"Sample pickle keys: {sample_keys} (type: {type(sample_keys[0]) if sample_keys else 'N/A'})")
-                logger.debug(f"DataFrame has {len(catred_fileinfo_df)} rows with indices {catred_fileinfo_df.index[:3].tolist()}")
-
-                # Check alignment
-                none_count = catred_fileinfo_df["polygon"].isna().sum()
-                if none_count > 0:
-                    logger.warning(f"{none_count}/{len(catred_fileinfo_df)} tiles have None polygons after pickle load")
-                    if "mertileid" in catred_fileinfo_df.columns:
-                        missing_ids = catred_fileinfo_df[catred_fileinfo_df["polygon"].isna()]["mertileid"].tolist()[:10]
-                        logger.debug(f"Sample mertileids with missing polygons: {missing_ids}")
-        elif not catred_fileinfo_df.empty or regenerate:
-            logger.info(
-                f"catred polygons not found at {catred_polygon_pkl} or regeneration requested. Generating polygons."
-            )
-            catred_fileinfo_df = self._generate_catred_polygons(catred_fileinfo_df, paths)
+        # Tile polygons, matched to the rows by MER tile ID (see _attach_catred_polygons)
+        if not catred_fileinfo_df.empty:
+            catred_fileinfo_df = self._attach_catred_polygons(catred_fileinfo_df, catred_polygon_pkl)
+            none_count = int(catred_fileinfo_df["polygon"].isna().sum())
+            if none_count > 0:
+                missing_ids = catred_fileinfo_df.loc[catred_fileinfo_df["polygon"].isna(), "mertileid"].tolist()[:10]
+                logger.warning(
+                    f"{none_count}/{len(catred_fileinfo_df)} rows have no tile polygon (e.g. tiles {missing_ids})"
+                )
         else:
-            logger.warning("Cannot generate polygons - catred_fileinfo_df is empty")
+            logger.warning("Cannot attach polygons - catred_fileinfo_df is empty")
 
         # Validate polygon coverage
         if not catred_fileinfo_df.empty and "polygon" in catred_fileinfo_df.columns:
@@ -1138,7 +1169,7 @@ class DataLoader:
         if self.use_disk_cache and not catred_fileinfo_df.empty and self.disk_cache is not None:
             cache_key = "catred_fileinfo"
             catred_dir = self._get_catred_dir(paths)
-            source_files = [catred_dir] if os.path.exists(catred_dir) else []
+            source_files = self._catred_cache_sources(paths, catred_dir)
             self.disk_cache.set(cache_key, catred_fileinfo_df, source_files)
 
         return catred_fileinfo_df
@@ -1369,70 +1400,85 @@ class DataLoader:
 
         return catred_fileinfo_df
 
-    def _generate_catred_polygons(
-        self, catred_fileinfo_df: pd.DataFrame, paths: Dict[str, str]
-    ) -> pd.DataFrame:
-        """Generate catred_polygons_by_tileid.pkl from XML files (based on notebook cells 25-26)."""
-        logger.info("Extracting CATRED polygons from XML files")
+    @staticmethod
+    def _catred_cache_sources(paths: Dict[str, str], catred_dir: str) -> List[str]:
+        """Files whose mtimes key the cached catred_info: the CATRED folder, the CSV (it can be
+        replaced in place without touching the folder) and the tile polygons."""
+        folder = os.path.dirname(paths["catred_polygon_pkl"])
+        return [catred_dir, paths["catred_fileinfo_csv"], os.path.join(folder, CATRED_POLYGONS_PKL)]
 
-        # Import shapely here to avoid import issues if not needed
+    def _attach_catred_polygons(self, catred_fileinfo_df: pd.DataFrame, polygon_pkl: str) -> pd.DataFrame:
+        """Add the "polygon" column: each row gets the polygon of its MER tile (mertileid).
+
+        Polygons are stored in catred_polygons_by_mertileid.pkl as {mertileid: Polygon}; a
+        tile's polygon is the same in every dataset release, so the row order of
+        catred_fileinfo.csv does not matter. The legacy catred_polygons_by_tileid.pkl is
+        keyed by CSV row number (uid) and only matches the CSV it was made with: it is
+        converted only when every polygon lies on its row's tile centre, else the polygons
+        are read again from the XMLs. The legacy file itself is never changed.
+        """
+        folder = os.path.dirname(polygon_pkl)
+        tile_pkl = os.path.join(folder, CATRED_POLYGONS_PKL)
+
+        polygons = _read_polygon_pickle(tile_pkl)
+        if polygons is None or not _keyed_by_tile(polygons):
+            polygons = None
+            for legacy_pkl in dict.fromkeys([polygon_pkl, os.path.join(folder, CATRED_POLYGONS_LEGACY_PKL)]):
+                legacy = _read_polygon_pickle(legacy_pkl) if legacy_pkl != tile_pkl else None
+                if not legacy:
+                    continue
+                if _keyed_by_tile(legacy):
+                    polygons = legacy
+                else:
+                    polygons = _polygons_from_uid_pickle(catred_fileinfo_df, legacy)
+                    if polygons is None:
+                        logger.info(
+                            f"{os.path.basename(legacy_pkl)} is keyed by CSV row and does not match "
+                            "catred_fileinfo.csv; reading the tile polygons from the XMLs"
+                        )
+                if polygons is not None:
+                    _write_polygon_pickle(tile_pkl, polygons)
+                    break
+            if polygons is None:
+                polygons = self._extract_catred_polygons(catred_fileinfo_df)
+                if polygons:
+                    _write_polygon_pickle(tile_pkl, polygons)
+
+        df = catred_fileinfo_df.copy()
+        df["polygon"] = [polygons.get(int(t)) for t in df["mertileid"]]
+        return df
+
+    def _extract_catred_polygons(self, catred_fileinfo_df: pd.DataFrame) -> Dict[int, Any]:
+        """{mertileid: Polygon} from Data/SpatialCoverage/Polygon, one XML read per tile."""
         try:
             from shapely.geometry import Polygon as ShapelyPolygon
         except ImportError:
             logger.warning("Shapely not available - cannot generate polygon data")
-            return catred_fileinfo_df
+            return {}
 
-        def extract_polygon_from_xml(xml_file):
-            """Extract polygon from CATRED XML file."""
+        def polygon_from_xml(xml_file):
             try:
                 merpolygon = self.get_xml_element(xml_file, "Data/SpatialCoverage/Polygon")
-                catred_vertices = []
-                vertices = merpolygon.findall("Vertex")
-                for vertex in vertices:
-                    coords = (float(vertex.find("C1").text), float(vertex.find("C2").text))
-                    catred_vertices.append(coords)
-                return ShapelyPolygon(catred_vertices)
+                vertices = [
+                    (float(v.find("C1").text), float(v.find("C2").text)) for v in merpolygon.findall("Vertex")
+                ]
+                return ShapelyPolygon(vertices)
             except Exception as e:
                 logger.warning(f"Failed to extract polygon from {xml_file}: {e}")
                 return None
 
-        # Make sure the 'polygon' column exists in the DataFrame
-        if "polygon" not in catred_fileinfo_df.columns:
-            catred_fileinfo_df["polygon"] = None
-
-        # Apply the function to each row in the DataFrame to populate the 'polygon' column
-        catred_fileinfo_df["polygon"] = catred_fileinfo_df["xml_file"].apply(
-            extract_polygon_from_xml
-        )
-
-        # Remove rows where polygon extraction failed
-        initial_count = len(catred_fileinfo_df)
-        catred_fileinfo_df = catred_fileinfo_df.dropna(subset=["polygon"])
-        final_count = len(catred_fileinfo_df)
-
-        if final_count < initial_count:
-            logger.warning(f"{initial_count - final_count} polygons could not be extracted")
-
-        if final_count == 0:
+        xml_by_tile = catred_fileinfo_df.groupby("mertileid", sort=False)["xml_file"].apply(list)
+        logger.info(f"Extracting CATRED polygons of {len(xml_by_tile)} MER tiles from their XML files")
+        polygons = {}
+        for tile, xml_files in xml_by_tile.items():
+            for xml_file in xml_files:  # same tile in every release: the first readable XML is enough
+                polygon = polygon_from_xml(xml_file)
+                if polygon is not None:
+                    polygons[int(tile)] = polygon
+                    break
+        if not polygons:
             logger.error("No valid polygons could be extracted")
-            return catred_fileinfo_df
-
-        # Make a dict of polygon values and save it to a pickle file
-        catred_fileinfo_dict = catred_fileinfo_df[["polygon"]].to_dict(orient="index")
-        for key, val in catred_fileinfo_dict.items():
-            catred_fileinfo_dict[key] = val[
-                "polygon"
-            ]  # Extract the ShapelyPolygon object from the dict
-
-        output_pickle = paths["catred_polygon_pkl"]
-        os.makedirs(os.path.dirname(output_pickle), exist_ok=True)
-
-        with open(output_pickle, "wb") as f:
-            pickle.dump(catred_fileinfo_dict, f)
-
-        logger.info(f"Generated and saved {final_count} catred polygons to {output_pickle}")
-
-        return catred_fileinfo_df
+        return polygons
 
     def _load_effcovmask_info(self, paths: Dict[str, str]) -> pd.DataFrame:
         """Load effective coverage mask file info, generating if not exists (based on notebook cell 29)."""

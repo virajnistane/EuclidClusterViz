@@ -368,8 +368,11 @@ class Config:
         return None
 
     def get_catred_polygons_pkl(self):
-        """Get path to catred polygons pickle file (hardcoded filename in catred_dir)"""
-        filename = "catred_polygons_by_tileid.pkl"
+        """Path of the CATRED tile polygons, {mertileid: Polygon} (hardcoded filename in catred_dir).
+
+        The legacy catred_polygons_by_tileid.pkl next to it ({CSV row: Polygon}) is still
+        read and converted by DataLoader when it matches catred_fileinfo.csv."""
+        filename = "catred_polygons_by_mertileid.pkl"
         return os.path.join(self.catred_dir, filename)
 
     def get_effcovmask_fileinfo_csv(self):
