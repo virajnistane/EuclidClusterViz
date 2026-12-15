@@ -174,6 +174,35 @@ done
 hipsgen cannot resume an interrupted run. A batch that failed or hit the time limit is run
 again from the start; batches already merged stay merged.
 
+A new build (batch 0, or no `--batch`) stops if `--output` already holds a HiPS. Add
+`--overwrite` to replace it; the old HiPS is deleted only once the new one is built. With
+batches, pass `--overwrite` to batch 0 only.
+
+### Adding tiles to an existing HiPS
+
+When more MER tiles have been downloaded, run steps 1 and 2 again (both skip tiles already
+done), then add the new images with `--append`:
+
+```bash
+python generate_color_hips.py --input /path/color_tiles_pieces --preset nisp \
+    --output /path/hips_rgb --aladin-jar AladinBeta.jar --xmx 16g \
+    --append --batch-size 5000
+```
+
+- Only the images the HiPS does not hold yet are built, as `<hips name>_append/`, then merged
+  in with CONCAT as for batches 1–7.
+- `--batch-size` is optional here: at most that many images are added per run. Run the same
+  command again until it prints `nothing to do`. Unlike `--batch`, it does not depend on the
+  folder listing staying the same.
+- The HiPS folder lists its images in `source_images.txt`. A HiPS built before this file
+  existed has its list read from the hipsgen index (`HpxFinder/`) on the first append; that
+  reads one small file per order-12 tile.
+- A failed append leaves the new images out of the list: run it again.
+- An image is recognised by its name, so a tile whose PNG was remade under the same name is
+  not added again. Remove its lines from `source_images.txt` to have it merged again.
+- The script refuses an input of another preset, or whole tiles for a HiPS built from pieces.
+- Run one append at a time, and not while a batch job is running on the same HiPS.
+
 ### Timings (DR1, per batch of 5000 pieces)
 
 | Stage | Time | Log line |

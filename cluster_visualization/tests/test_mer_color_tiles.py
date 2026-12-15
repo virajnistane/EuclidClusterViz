@@ -298,19 +298,38 @@ class ColorHipsTest(unittest.TestCase):
             self.assertEqual(sorted(f.name for f in staging.iterdir()), [f"{nisp}.png"])
             self.assertTrue((staging / f"{nisp}.png").is_symlink())
 
-    def test_rebuild_replaces_a_hips_but_not_another_folder(self):
+    def test_existing_hips_is_replaced_only_with_overwrite(self):
         with tempfile.TemporaryDirectory() as tmp:
             hips = Path(tmp, "hips_rgb")
             gch.check_output_dir(hips)  # missing: fine
             hips.mkdir()
             gch.check_output_dir(hips)  # empty: fine
             Path(hips, "properties").touch()
-            gch.check_output_dir(hips)  # existing HiPS: replaced
+            with self.assertRaises(SystemExit):
+                gch.check_output_dir(hips)  # existing HiPS: refused
+            gch.check_output_dir(hips, overwrite=True)
             other = Path(tmp, "data")
             other.mkdir()
             Path(other, "notes.txt").touch()
-            with self.assertRaises(SystemExit):
-                gch.check_output_dir(other)
+            for overwrite in (False, True):
+                with self.assertRaises(SystemExit):
+                    gch.check_output_dir(other, overwrite)
+
+    def test_new_build_on_an_existing_hips_needs_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stems = self._add_images(tmp, 5, 6)
+            self._run_main(tmp)
+            marker = Path(tmp, "rgb", "old")
+            marker.touch()
+            for args in ([], ["--batch", "0", "--batch-size", "2"]):
+                with self.assertRaises(SystemExit):
+                    self._run_main(tmp, *args)
+            for args in (["--append"], ["--batch", "1", "--batch-size", "1"]):
+                with self.assertRaises(SystemExit):  # these never replace the HiPS
+                    self._run_main(tmp, "--overwrite", *args)
+            self.assertTrue(marker.exists())
+            self.assertEqual(self._run_main(tmp, "--overwrite"), stems)
+            self.assertFalse(marker.exists())
 
     def test_hipsgen_command_with_directory_input(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -352,6 +371,30 @@ class ColorHipsTest(unittest.TestCase):
             fits_path, hips_out = gmh._read_config(ini)
             self.assertEqual(fits_path, Path(tmp, "masks", "mask.fits"))
             self.assertEqual(hips_out, Path(tmp, "masks", "mask_hips"))
+
+    def test_output_is_never_nested_in_an_existing_folder(self):
+        for existing in ([], ["properties", "Norder3"]):  # empty folder, earlier HiPS
+            with self.subTest(existing=existing), tempfile.TemporaryDirectory() as tmp:
+                staging, hips_out = Path(tmp, ".rgb_input"), Path(tmp, "rgb")
+                staging.mkdir()
+                hips_out.mkdir()
+                for name in existing:
+                    Path(hips_out, name).touch()
+                jar = Path(tmp, "Aladin.jar")
+                jar.touch()
+
+                def fake_run(cmd, cwd):
+                    Path(cwd, "rgb_tmp").mkdir()
+                    Path(cwd, "rgb_tmp", "properties").write_text("new")
+                    return mock.Mock(returncode=0)
+
+                with mock.patch.object(gmh.subprocess, "run", fake_run):
+                    gmh._run_hipsgen(
+                        jar, staging, hips_out, out_name="rgb_tmp", required_file="properties"
+                    )
+                self.assertEqual([f.name for f in hips_out.iterdir()], ["properties"])
+                self.assertEqual(Path(hips_out, "properties").read_text(), "new")
+                self.assertFalse(Path(tmp, "rgb_tmp").exists())
 
     def test_unfinished_hipsgen_output_keeps_existing_hips(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -408,6 +451,89 @@ class ColorHipsTest(unittest.TestCase):
             popen = FakePopen(["ABORT : CONCAT abort (after 5h 20m)\n"])
             with mock.patch.object(gch.subprocess, "Popen", popen), self.assertRaises(SystemExit):
                 gch.concat_hipsgen(jar, Path(tmp, "rgb_batch1"), Path(tmp, "rgb"))
+
+    def _run_main(self, tmp, *args, concat="DONE  : CONCAT done (in 1m)\n"):
+        """Run main() on tmp/in -> tmp/rgb with a fake hipsgen; returns the images built."""
+        built = []
+
+        def fake_hipsgen(jar, staging, build_dir, **kwargs):
+            built.extend(sorted(f.stem for f in staging.iterdir()))
+            gch.shutil.rmtree(build_dir, ignore_errors=True)  # as the real one does
+            Path(build_dir).mkdir()
+            Path(build_dir, "properties").write_text("hips_order = 12\n")
+            Path(build_dir, "Moc.fits").touch()
+
+        jar = Path(tmp, "Aladin.jar")
+        jar.touch()
+        argv = ["x", "--input", f"{tmp}/in", "--output", f"{tmp}/rgb", "--aladin-jar", str(jar)]
+        with (
+            mock.patch.object(sys, "argv", [*argv, *args]),
+            mock.patch.object(gch.shutil, "which", return_value="java"),
+            mock.patch.object(gch, "_run_hipsgen", fake_hipsgen),
+            mock.patch.object(gch.subprocess, "Popen", FakePopen([concat])),
+        ):
+            gch.main()
+        return built
+
+    @staticmethod
+    def _add_images(tmp, *names):
+        Path(tmp, "in").mkdir(exist_ok=True)
+        stems = [f"EUC_MER_COLOR-NISP_TILE{n}" for n in names]
+        for stem in stems:
+            Path(tmp, "in", f"{stem}.png").touch()
+            Path(tmp, "in", f"{stem}.hhh").touch()
+        return stems
+
+    def test_append_adds_only_new_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = self._add_images(tmp, 5, 6)
+            self.assertEqual(self._run_main(tmp), old)
+            # New tiles sort before and between the old ones: batch slices would shift
+            new = self._add_images(tmp, 1, 3, 55)
+            self.assertEqual(self._run_main(tmp, "--append", "--batch-size", "2"), new[:2])
+            self.assertEqual(self._run_main(tmp, "--append", "--batch-size", "2"), new[2:])
+            self.assertEqual(self._run_main(tmp, "--append", "--batch-size", "2"), [])
+            self.assertEqual(gch.included_images(Path(tmp, "rgb")), set(old + new))
+            self.assertFalse(Path(tmp, "rgb_append").exists())
+
+    def test_failed_append_is_retried(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = self._add_images(tmp, 5)
+            self._run_main(tmp)
+            new = self._add_images(tmp, 6)
+            with self.assertRaises(SystemExit):
+                self._run_main(tmp, "--append", concat="ABORT : CONCAT abort (after 5h)\n")
+            self.assertEqual(gch.included_images(Path(tmp, "rgb")), set(old))
+            self.assertEqual(self._run_main(tmp, "--append"), new)
+
+    def test_append_to_a_hips_without_source_list_reads_the_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stems = self._add_images(tmp, "7_P0000", "7_P0001", "8_P0000")
+            hips = Path(tmp, "rgb")
+            cells = Path(hips, "HpxFinder", "Norder12", "Dir0")
+            cells.mkdir(parents=True)
+            Path(hips, "properties").write_text("hips_order = 12\n")
+            Path(hips, "Moc.fits").touch()
+            line = '{{ "name": "{0}", "path": ".in/{0}.png", "ra": "15.8" }}\n'
+            Path(cells, "Npix1").write_text(line.format(stems[0]) + line.format(stems[1]))
+            Path(cells, "Npix2").write_text(line.format(stems[1]))
+            self.assertEqual(self._run_main(tmp, "--append"), stems[2:])
+            self.assertEqual(
+                Path(hips, gch.SOURCES_FILE).read_text().split(), sorted(stems)
+            )
+
+    def test_append_refuses_a_mismatched_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._add_images(tmp, 5)
+            with self.assertRaises(SystemExit):  # no HiPS yet
+                self._run_main(tmp, "--append")
+            self._run_main(tmp)
+            for held in ("EUC_MER_COLOR-VIS-LUM_TILE5", "EUC_MER_COLOR-NISP_TILE5_P0000"):
+                Path(tmp, "rgb", gch.SOURCES_FILE).write_text(f"{held}\n")
+                with self.assertRaises(SystemExit):
+                    self._run_main(tmp, "--append")
+            with self.assertRaises(SystemExit):  # one mode at a time
+                self._run_main(tmp, "--append", "--batch", "1", "--batch-size", "2")
 
     def test_missing_moc_is_rebuilt_and_kept_by_fits_cleanup(self):
         with tempfile.TemporaryDirectory() as tmp:
