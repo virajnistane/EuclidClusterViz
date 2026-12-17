@@ -370,9 +370,14 @@ class BrowseCallbacks:
         focus = no_update
         active_cell_out = None  # a step or refresh drops the clicked cell
 
-        if "browse-table.active_cell" in triggered:
-            if not active_cell:
+        # Paging and sorting also clear the table's active cell, so it can fire along with
+        # them: an empty cell is not a click and must not hide the other trigger
+        if not active_cell:
+            triggered = triggered - {"browse-table.active_cell"}
+            if not triggered:
                 return no_change
+
+        if "browse-table.active_cell" in triggered:
             clicked = self._position_of(table, order, active_cell.get("row_id"))
             if clicked is None:
                 row = active_cell.get("row")

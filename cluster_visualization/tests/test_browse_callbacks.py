@@ -196,7 +196,8 @@ class BrowseCallbackTest(unittest.TestCase):
             matching=False,
         )
         args.update(kw)
-        ctx = SimpleNamespace(triggered=[{"prop_id": trigger, "value": None}])
+        triggers = [trigger] if isinstance(trigger, str) else trigger
+        ctx = SimpleNamespace(triggered=[{"prop_id": t, "value": None} for t in triggers])
         with mock.patch.object(bc, "callback_context", ctx):
             out = self.fn(
                 args["enabled"], args["meta"], args["sort_by"], args["page_current"],
@@ -294,6 +295,22 @@ class BrowseCallbackTest(unittest.TestCase):
         self.assertEqual([r["id"] for r in out["data"]], self.ids(self.snr_desc[5:10]))
         self.assertEqual(out["state"]["index"], 0)
         self.assertIs(out["focus"], no_update)
+
+    def test_page_and_sort_work_when_the_active_cell_is_cleared_too(self):
+        """The table clears active_cell on every page or sort change; Dash reports both"""
+        cursor = {"index": 0, "id": BASE_ID + 10}
+        out = self.call(
+            ["browse-table.page_current", "browse-table.active_cell"], page_current=1, state=cursor
+        )
+        self.assertEqual(out["page"], 1)
+        self.assertEqual([r["id"] for r in out["data"]], self.ids(self.snr_desc[5:10]))
+        self.assertIs(out["focus"], no_update)
+
+        asc = [{"column_id": "SNR_CLUSTER", "direction": "asc"}]
+        out = self.call(
+            ["browse-table.sort_by", "browse-table.active_cell"], sort_by=asc, state=cursor
+        )
+        self.assertEqual((out["page"], out["state"]["index"]), (2, 10))
 
     def test_render_drops_a_cursor_no_longer_shown(self):
         cursor = {"index": 3, "id": BASE_ID + 999}
