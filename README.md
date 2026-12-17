@@ -47,11 +47,19 @@ An advanced interactive web-based visualization platform for astronomical cluste
 
 The data is on the cluster, so the app runs there and you use it in the browser on your own computer.
 
+**Easiest: the connect script.** Download [`clusterviz_connect.sh`](cluster_visualization/scripts/clusterviz_connect.sh) to your own computer and run it there:
+```bash
+bash clusterviz_connect.sh
+```
+It asks for your cluster username, logs in with your SSH key (or asks for your password), and lets you choose a configuration file. Then open http://localhost:8050. If your SSH key is not a default one, set its path in `SSH_KEY` at the top of the script; `CLUSTER_USER` there saves typing the username.
+
+Or do the same by hand:
+
 **1. Run one command on your own computer.** Replace `<username>` (twice) with your cluster login name:
 ```bash
 ssh -t -L 8050:/tmp/clusterviz-<username>/app.sock <username>@cca.in2p3.fr "/sps/euclid/OU-LE3/CL/ial_workspace/workdir/utils_common/euclid_cluster_viz/launch_sif.sh"
 ```
-It logs you in, connects the app to your computer and starts it. Nothing to install on the cluster.
+It logs you in, connects the app to your computer and starts it, after asking which configuration file to use (`--config FILE` skips the question). Nothing to install on the cluster.
 
 **2. When the app says so, open** http://localhost:8050
 
@@ -271,6 +279,7 @@ cluster_visualization/
 
 📁 cluster_visualization/scripts/
 ├── launch.sh                       # 🚀 Remote launcher wrapper
+├── clusterviz_connect.sh           # 🔗 Run on your own computer: log in and start the app
 ├── launch_sif.sh                   # 📦 Launcher for the Apptainer image
 └── run_dash_app_venv.sh            # 🔧 Venv-aware app runner
 ```

@@ -45,6 +45,8 @@ An advanced interactive web-based visualization platform for astronomical cluste
 
 The data is on the cluster, so the app runs there and you use it in the browser on your own computer.
 
+**Easiest:** download [`clusterviz_connect.sh`](https://github.com/virajnistane/EuclidClusterViz/blob/main/cluster_visualization/scripts/clusterviz_connect.sh) and run `bash clusterviz_connect.sh` on your own computer. It asks for your username and a configuration file. Or do the same by hand:
+
 **1. Run one command on your own computer.** Replace `<username>` (twice) with your cluster login name:
 ```bash
 ssh -t -L 8050:/tmp/clusterviz-<username>/app.sock <username>@cca.in2p3.fr "/sps/euclid/OU-LE3/CL/ial_workspace/workdir/utils_common/euclid_cluster_viz/launch_sif.sh"

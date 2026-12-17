@@ -8,8 +8,10 @@
 # Start it from your own computer, in one command, then open http://localhost:8050:
 #   ssh -t -L 8050:/tmp/clusterviz-<username>/app.sock <username>@<cluster> "/path/to/launch_sif.sh"
 #
+# clusterviz_connect.sh does this for the user, and asks for the username.
+#
 # Usage:
-#   ./launch_sif.sh                          # default config baked into the image
+#   ./launch_sif.sh                          # choose one of the .ini files next to this script
 #   ./launch_sif.sh --config my_config.ini   # your own config (relative paths are fine)
 #   ./launch_sif.sh --log-level DEBUG
 #   ./launch_sif.sh --help-launcher          # this help; --help shows the app's options
@@ -55,7 +57,9 @@ top_dir() {
 args=()
 config_file=""
 expect_config=false
+choose_config=true
 for arg in "$@"; do
+    case "$arg" in --config|--config=*|--help|-h) choose_config=false ;; esac
     if $expect_config; then
         arg="$(realpath -m -- "$arg")"
         config_file="$arg"
@@ -68,6 +72,35 @@ for arg in "$@"; do
     fi
     args+=("$arg")
 done
+
+# No --config: let the user choose one of the config files next to this script. Without
+# a terminal, or without such files, the app uses the config baked into the image.
+if $choose_config && [ -t 0 ]; then
+    configs=()
+    for file in "$SCRIPT_DIR"/*.ini; do
+        if [ -f "$file" ]; then configs+=("$file"); fi
+    done
+    if [ "${#configs[@]}" -gt 0 ]; then
+        echo "Configuration files:"
+        echo "  0) default (built into the image)"
+        for i in "${!configs[@]}"; do
+            echo "  $((i + 1))) $(basename "${configs[$i]}")"
+        done
+        while true; do
+            read -r -p "Choose a number [0]: " choice || exit 1
+            choice="${choice:-0}"
+            if [[ "$choice" =~ ^[0-9]{1,3}$ ]] && [ "$((10#$choice))" -le "${#configs[@]}" ]; then
+                break
+            fi
+            echo "Please type a number from 0 to ${#configs[@]}."
+        done
+        choice=$((10#$choice))
+        if [ "$choice" -gt 0 ]; then
+            config_file="${configs[$((choice - 1))]}"
+            args+=(--config "$config_file")
+        fi
+    fi
+fi
 
 # A whole top-level directory is bound only if the image does not use it itself
 # (binding the host's /opt would hide the image's /opt/venv, for example).
