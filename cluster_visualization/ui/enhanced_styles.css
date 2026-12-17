@@ -1497,13 +1497,6 @@ body {
   margin: 0;
 }
 
-/* Header stays visible while the rows scroll (instead of fixed_rows) */
-.browse-panel .dash-spreadsheet-container .dash-spreadsheet-inner th {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-}
-
 /* Hover tints over any row background, so it never hides the current-row colour */
 .browse-panel .dash-spreadsheet-container .dash-spreadsheet-inner tr:hover td {
   box-shadow: inset 0 0 0 9999px rgba(29, 33, 39, 0.04);

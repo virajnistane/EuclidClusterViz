@@ -89,6 +89,12 @@ class BrowseLayoutTest(unittest.TestCase):
         self.assertEqual((table.page_size, table.page_current, table.page_count), (15, 0, 0))
         self.assertEqual((table.data, table.columns), ([], []))
 
+    def test_every_row_of_a_page_is_visible(self):
+        """No vertical scroll inside the table: it could hide the highlighted row"""
+        style = self.found["browse-table"][0].style_table
+        for prop in ("height", "maxHeight", "overflowY"):
+            self.assertNotIn(prop, style)
+
     def test_buttons_name_their_keys(self):
         self.assertIn("(j)", self.found["browse-prev-btn"][0].title)
         self.assertIn("(l)", self.found["browse-next-btn"][0].title)

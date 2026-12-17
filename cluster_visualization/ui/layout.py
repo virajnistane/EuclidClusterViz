@@ -661,9 +661,9 @@ class AppLayout:
                     page_count=0,
                     cell_selectable=True,
                     style_as_list_view=True,
-                    # The header row sticks via CSS (.browse-panel th), not fixed_rows,
-                    # which splits the table in two and misaligns columns with custom paging
-                    style_table={"maxHeight": "440px", "overflowY": "auto", "overflowX": "auto"},
+                    # No height limit: the whole page of rows shows, so the highlighted row
+                    # is never scrolled out of sight. Sideways scroll for narrow windows only
+                    style_table={"overflowX": "auto"},
                     style_header={
                         "backgroundColor": "var(--cv-surface-2)",
                         "color": "var(--cv-text-muted)",

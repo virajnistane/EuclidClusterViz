@@ -60,7 +60,7 @@ Click a column header to sort on it, and click again to change direction. One co
 
 The toolbar summary reads, for example, `1243 clusters · sorted by SNR_CLUSTER ↓ · 7 / 1243`. It gives the number of listed clusters, the sort (or "catalog order") and the position of the current cluster once one is selected.
 
-The table shows **15 rows per page**. Use the page controls under the table to move between pages. The current cluster's row is highlighted.
+The table shows **15 rows per page**, all visible without scrolling inside the table. Use the page controls under the table to move between pages. The current cluster's row is highlighted.
 
 ---
 
