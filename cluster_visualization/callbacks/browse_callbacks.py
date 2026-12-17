@@ -5,7 +5,9 @@ paged table below the map.
 The table pages and sorts on the server (DataTable sort_action / page_action "custom"),
 so only one page of rows is ever sent. Picking a row, Prev / Next or a key step moves a
 cursor (browse-state-store) and writes browse-focus-store; the browser zooms the map on
-it and ClusterModalCallbacks selects the cluster as a left click would.
+it and ClusterModalCallbacks selects the cluster as a left click would. The other way
+round, a cluster clicked on the map or in Aladin (plot-selection-store) moves the cursor
+to its row without zooming.
 
 The filtered rows come from TraceCreator.selected_clusters with the filter values of the
 last Render / Apply (MainPlotCallbacks.effective_filter_values), the same rows the map and
@@ -339,7 +341,7 @@ class BrowseCallbacks:
 
     def browse_response(
         self, triggered, meta, sort_by, page_current, active_cell, key_data,
-        applied, live, algorithm_dropdown, cursor_state, page_size,
+        applied, live, algorithm_dropdown, cursor_state, page_size, plot_selection=None,
     ):
         """Outputs of update_browse_table for the switch already on.
 
@@ -390,6 +392,15 @@ class BrowseCallbacks:
             page = index // page_size
             focus = True
             active_cell_out = no_update
+        elif "plot-selection-store.data" in triggered:
+            # Clicked on the map: show its row. Already selected there, so no focus
+            selection = plot_selection or {}
+            if selection.get("algorithm") != algorithm:
+                return no_change  # IDs of another catalog
+            index = self._position_of(table, order, selection.get("id"))
+            if index is None:
+                return no_change
+            page = index // page_size
         elif triggered & {"browse-prev-btn.n_clicks", "browse-next-btn.n_clicks", "browse-key-store.data"}:
             if "browse-key-store.data" in triggered:
                 delta = (key_data or {}).get("delta")
@@ -457,6 +468,7 @@ class BrowseCallbacks:
                 Input("browse-key-store", "data"),
                 # Apply filters patches the map without touching rendered-meta-store
                 Input("applied-filters-store", "data"),
+                Input("plot-selection-store", "data"),
             ],
             [
                 State("algorithm-dropdown", "value"),
@@ -469,7 +481,8 @@ class BrowseCallbacks:
         )
         def update_browse_table(
             enabled, meta, sort_by, page_current, active_cell, _prev, _next, key_data,
-            applied, algorithm_dropdown, cursor_state, page_size, matching_clusters,
+            applied, plot_selection, algorithm_dropdown, cursor_state, page_size,
+            matching_clusters,
             *filter_values,
         ):
             if not enabled:
@@ -479,7 +492,7 @@ class BrowseCallbacks:
             live[MATCHING_KEY] = matching_clusters
             return self.browse_response(
                 triggered, meta, sort_by, page_current, active_cell, key_data,
-                applied, live, algorithm_dropdown, cursor_state, page_size,
+                applied, live, algorithm_dropdown, cursor_state, page_size, plot_selection,
             )
 
 

@@ -520,6 +520,9 @@ class AppLayout:
                                 dcc.Store(id="browse-state-store", data=None),
                                 dcc.Store(id="browse-focus-store", data=None),
                                 dcc.Store(id="browse-key-store", data=None),
+                                # Cluster clicked on the map or in Aladin ({id, algorithm,
+                                # ts}): browse mode moves to its row
+                                dcc.Store(id="plot-selection-store", data=None),
                                 # Galaxy z histogram: dummy output of its clientside callback
                                 dcc.Store(id="phz-galaxy-z-done", data=None),
                                 dcc.Store(id="browse-focus-done", data=None),

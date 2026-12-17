@@ -12,6 +12,7 @@ import json
 import numpy as np
 import os
 import pandas as pd
+import time
 import plotly.colors as pc  # type: ignore[import]
 import plotly.graph_objs as go  # type: ignore[import]
 from typing import Any, Dict, List, Optional, Tuple, cast
@@ -96,24 +97,20 @@ class ClusterModalCallbacks:
                 Output("analysis-tabs", "active_tab"),
                 Output("selected-cluster-merged-record", "data"),
                 Output("selected-cluster-box-coords", "data"),
+                # Browse mode highlights this cluster in its table
+                Output("plot-selection-store", "data"),
             ],
             [Input("cluster-plot", "clickData"),
-             Input("aladin-click-store", "data"),
-             # Browse mode: a row picked or stepped to selects its cluster as a click would
-             Input("browse-focus-store", "data")],
+             Input("aladin-click-store", "data")],
             [State("algorithm-dropdown", "value"), State("cluster-plot", "figure")],
             prevent_initial_call=True,
         )
-        def handle_cluster_click(clickData, aladin_click, browse_focus, algorithm, figure):
-            """Handle cluster point clicks from Plotly figure, Aladin Lite or browse mode."""
+        def handle_cluster_click(clickData, aladin_click, algorithm, figure):
+            """Handle cluster point clicks from Plotly figure or Aladin Lite."""
             ctx = callback_context
             triggered_id = ctx.triggered[0]["prop_id"].split(".")[0] if ctx.triggered else None
 
-            no_change = (dash.no_update,) * 6
-
-            # --- Browse mode row: resolved by its cluster ID ---
-            if triggered_id == "browse-focus-store":
-                return self._browse_selection(browse_focus, algorithm) or no_change
+            no_change = (dash.no_update,) * 7
 
             # --- Aladin Lite click ---
             if triggered_id == "aladin-click-store" and aladin_click:
@@ -151,6 +148,7 @@ class ClusterModalCallbacks:
                     {"display": "none"}, {"display": "block"},
                     tab_content, "cluster-tab", merged_record,
                     {"ra": ra, "dec": dec},
+                    self._plot_selection(merged_cluster_id, algorithm),
                 )
 
             # --- Plotly figure click ---
@@ -211,10 +209,37 @@ class ClusterModalCallbacks:
                 {"display": "none"}, {"display": "block"},
                 tab_content, "cluster-tab", merged_record,
                 {"ra": ra, "dec": dec},
+                self._plot_selection(merged_cluster_id, algorithm),
             )
 
+        # Browse mode: a row picked or stepped to selects its cluster as a click would.
+        # A callback of its own: the table also follows clicks on the plot, and a shared
+        # one would make a dependency cycle (click -> table -> focus -> click).
+        @self.app.callback(
+            [
+                Output("cluster-no-selection", "style", allow_duplicate=True),
+                Output("cluster-selected-content", "style", allow_duplicate=True),
+                Output("cluster-info-display-tab", "children", allow_duplicate=True),
+                Output("analysis-tabs", "active_tab", allow_duplicate=True),
+                Output("selected-cluster-merged-record", "data", allow_duplicate=True),
+                Output("selected-cluster-box-coords", "data", allow_duplicate=True),
+            ],
+            Input("browse-focus-store", "data"),
+            State("algorithm-dropdown", "value"),
+            prevent_initial_call=True,
+        )
+        def select_browsed_cluster(browse_focus, algorithm):
+            return self._browse_selection(browse_focus, algorithm) or (dash.no_update,) * 6
+
+    @staticmethod
+    def _plot_selection(cluster_id, algorithm):
+        """plot-selection-store value of a clicked cluster; no update without an ID."""
+        if cluster_id is None:
+            return dash.no_update
+        return {"id": int(cluster_id), "algorithm": algorithm, "ts": time.time()}
+
     def _browse_selection(self, focus, algorithm):
-        """handle_cluster_click outputs for a browse-focus-store value, or None.
+        """select_browsed_cluster outputs for a browse-focus-store value, or None.
 
         Same synthetic point as an Aladin click ([snr, z, det, id] row with only the ID),
         so the merged record is found by ID_UNIQUE_CLUSTER (RA/Dec as the fallback).

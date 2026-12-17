@@ -1,6 +1,6 @@
 """
 Browse mode, server side (callbacks/browse_callbacks.py and the browse-focus-store path
-of ClusterModalCallbacks.handle_cluster_click).
+of ClusterModalCallbacks.select_browsed_cluster).
 
 - Sorting: missing values last in both directions, ties keep catalog order, strings sort
   as strings, "#" is the catalog order.
@@ -16,6 +16,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
+import dash
 import numpy as np
 from dash import no_update
 
@@ -190,6 +191,7 @@ class BrowseCallbackTest(unittest.TestCase):
             next=None,
             key=None,
             applied=dict(APPLIED),
+            selection=None,
             algorithm="PZWAV",
             state=None,
             page_size=self.PAGE,
@@ -202,7 +204,7 @@ class BrowseCallbackTest(unittest.TestCase):
             out = self.fn(
                 args["enabled"], args["meta"], args["sort_by"], args["page_current"],
                 args["active_cell"], args["prev"], args["next"], args["key"], args["applied"],
-                args["algorithm"], args["state"], args["page_size"], args["matching"],
+                args["selection"], args["algorithm"], args["state"], args["page_size"], args["matching"],
                 *([None] * len(FILTER_KEYS)),
             )
         names = ["data", "columns", "page_count", "page", "style", "active_cell", "summary", "state", "focus"]
@@ -311,6 +313,28 @@ class BrowseCallbackTest(unittest.TestCase):
             ["browse-table.sort_by", "browse-table.active_cell"], sort_by=asc, state=cursor
         )
         self.assertEqual((out["page"], out["state"]["index"]), (2, 10))
+
+    def test_cluster_clicked_on_the_plot_is_highlighted(self):
+        """Its page opens and its row is the cursor, without zooming the map again"""
+        cursor = {"index": 0, "id": BASE_ID + 10}
+        target = self.snr_desc[7]
+        selection = {"id": BASE_ID + target, "algorithm": "PZWAV", "ts": 1.0}
+        out = self.call("plot-selection-store.data", selection=selection, state=cursor)
+        self.assertEqual((out["page"], out["state"]["index"]), (1, 7))
+        self.assertEqual(out["data"][2]["id"], BASE_ID + target)
+        self.assertEqual(out["style"][0]["if"], {"row_index": 2})
+        self.assertIsNone(out["active_cell"])
+        self.assertIs(out["focus"], no_update)
+
+        for ignored in (
+            dict(selection, id=BASE_ID + 999),  # not listed
+            dict(selection, algorithm="AMICO"),  # another catalog's ID
+            None,
+        ):
+            out = self.call("plot-selection-store.data", selection=ignored, state=cursor)
+            self.assertTrue(all(v is no_update for v in out.values()))
+        out = self.call("plot-selection-store.data", selection=selection, enabled=False)
+        self.assertTrue(all(v is no_update for v in out.values()))
 
     def test_render_drops_a_cursor_no_longer_shown(self):
         cursor = {"index": 3, "id": BASE_ID + 999}
@@ -452,15 +476,16 @@ class BrowseSelectionTest(unittest.TestCase):
         self.cb._build_cluster_tab_content = lambda *a, **k: ("card", a, k)
         self.cb._setup_cluster_click_callback()
         self.click = self.cb.app.callbacks["handle_cluster_click"]
+        self.browse = self.cb.app.callbacks["select_browsed_cluster"]
 
-    def fire(self, prop_id, click=None, aladin=None, focus=None):
+    def fire(self, prop_id, click=None, aladin=None, figure=None):
         ctx = SimpleNamespace(triggered=[{"prop_id": prop_id, "value": None}])
         with mock.patch.object(cmc, "callback_context", ctx):
-            return self.click(click, aladin, focus, "PZWAV", None)
+            return self.click(click, aladin, "PZWAV", figure)
 
     def test_browse_focus_resolves_by_id_and_opens_cluster_tab(self):
         focus = {"id": BASE_ID + 5, "ra": 54.2, "dec": -50.1, "ts": 1.0}
-        no_sel, content_style, card, tab, record, box = self.fire("browse-focus-store.data", focus=focus)
+        no_sel, content_style, card, tab, record, box = self.browse(focus, "PZWAV")
         point, algorithm = self.resolved[-1]
         self.assertEqual(point["customdata"], [None, None, None, BASE_ID + 5])
         self.assertEqual((point["x"], point["y"]), (54.2, -50.1))
@@ -474,7 +499,7 @@ class BrowseSelectionTest(unittest.TestCase):
         self.assertEqual(self.cb.selected_cluster["trace_name"], "Browse")
 
     def test_empty_focus_changes_nothing(self):
-        out = self.fire("browse-focus-store.data", focus=None)
+        out = self.browse(None, "PZWAV")
         self.assertTrue(all(v is no_update for v in out))
 
     def test_aladin_path_unchanged(self):
@@ -482,6 +507,42 @@ class BrowseSelectionTest(unittest.TestCase):
         out = self.fire("aladin-click-store.data", aladin=aladin)
         self.assertEqual(out[3], "cluster-tab")
         self.assertEqual(self.cb.selected_cluster["trace_name"], "Aladin")
+        self.assertEqual((out[6]["id"], out[6]["algorithm"]), (BASE_ID + 5, "PZWAV"))
+
+    def test_plot_click_reports_the_cluster_to_browse_mode(self):
+        figure = {"data": [{"name": "Merged PZWAV (3 clusters)", "x": [54.2], "y": [-50.1]}]}
+
+        def click(cluster_id):
+            point = {"curveNumber": 0, "x": 54.2, "y": -50.1, "customdata": cluster_id}
+            return self.fire("cluster-plot.clickData", click={"points": [point]}, figure=figure)
+
+        out = click(BASE_ID + 5)
+        self.assertEqual(out[4]["ID_UNIQUE_CLUSTER"], BASE_ID + 5)
+        self.assertEqual((out[6]["id"], out[6]["algorithm"]), (BASE_ID + 5, "PZWAV"))
+        self.assertIs(click(1)[6], no_update)  # no catalogue record: the table stays
+
+    def test_no_dependency_cycle(self):
+        """Table -> selection and selection -> table must not form a loop (Dash rejects it)"""
+        app = dash.Dash(__name__)
+        BrowseCallbacks(app, None, None)
+        modal = ClusterModalCallbacks.__new__(ClusterModalCallbacks)
+        modal.app = app
+        modal.setup_callbacks()
+        edges = {}
+        for output, spec in app.callback_map.items():
+            outs = {o.split("@")[0] for o in output.strip(".").split("...")}
+            for i in spec["inputs"]:
+                prop = f"{i['id']}.{i['property']}"
+                # A callback may list its own output as input
+                edges.setdefault(prop, set()).update(outs if prop not in outs else ())
+        reached, todo = set(), ["plot-selection-store.data"]
+        while todo:
+            for prop in edges.get(todo.pop(), ()):
+                if prop not in reached:
+                    reached.add(prop)
+                    todo.append(prop)
+        self.assertIn("browse-focus-store.data", reached)
+        self.assertNotIn("plot-selection-store.data", reached)
 
 
 if __name__ == "__main__":

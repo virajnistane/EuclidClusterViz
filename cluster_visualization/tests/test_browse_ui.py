@@ -31,6 +31,7 @@ BROWSE_IDS = (
     "browse-state-store",
     "browse-focus-store",
     "browse-key-store",
+    "plot-selection-store",
     "browse-focus-done",
 )
 

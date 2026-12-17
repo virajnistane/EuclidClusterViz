@@ -10,7 +10,7 @@ The implementation:
 - `cluster_visualization/ui/layout.py` — the panel below the map (`_create_browse_panel`: Prev / Next buttons, summary, `browse-table`)
 - `cluster_visualization/callbacks/browse_callbacks.py` — `BrowseCallbacks`: filtered rows, server-side sorting and paging, the current-cluster cursor
 - `cluster_visualization/ui/cluster_context_menu.js` — `window.cvBrowseFocus` (zoom in the current view) and the `j` / `l` keys
-- `cluster_visualization/callbacks/cluster_modal_callbacks.py` — selects the browsed cluster (`browse-focus-store` input of `handle_cluster_click`)
+- `cluster_visualization/callbacks/cluster_modal_callbacks.py` — selects the browsed cluster (`select_browsed_cluster`) and reports a cluster clicked on the map or in Aladin to the table (`plot-selection-store`)
 
 ---
 
@@ -72,6 +72,7 @@ The table shows **15 rows per page**. Use the page controls under the table to m
 | **▶** / `l` | Next cluster in table order |
 | **◀** / `j` | Previous cluster in table order |
 | Arrow keys (in the table) | Move between cells; moving to another row selects it |
+| Click a cluster on the map or in Aladin | The table opens on its page and highlights its row; the view does not move. Next / Previous continue from there |
 
 - The first step with no cluster selected goes to the first row.
 - Stepping stops at the first and last rows.
@@ -104,6 +105,7 @@ The table is rebuilt after each **Render** and **Apply filters**. If the current
 
 - **Render first.** Browse lists the clusters of the rendered map; before the first render the table is empty.
 - **Large catalogs are paged on the server.** Sorting and paging run in `BrowseCallbacks` (`sort_action` / `page_action` `"custom"`), so only the 15 rows of the current page are sent to the browser. The filtered rows are cached (the last 4 filter sets), so paging, sorting and stepping do not refilter the catalog.
+- **Clicked clusters that are not listed** leave the table as it is: for example, when the algorithm dropdown was changed without rendering again.
 - **Clusters without coordinates** are listed but cannot be zoomed to.
 - When the switch is off, the table is not updated. Turning it back on refreshes it from the current render and filters and starts again at the first row.
 - Nothing is selected or zoomed when the switch turns on before a render, or when no cluster passes the filters.
