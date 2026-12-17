@@ -5,10 +5,13 @@
 # Standalone: copy this file next to euclid_cluster_viz.sif and run it from anywhere; the
 # repository is not needed. Build the image with "make sif".
 #
+# Start it from your own computer, in one command, then open http://localhost:8050:
+#   ssh -t -L 8050:/tmp/clusterviz-<username>/app.sock <username>@<cluster> "/path/to/launch_sif.sh"
+#
 # Usage:
 #   ./launch_sif.sh                          # default config baked into the image
 #   ./launch_sif.sh --config my_config.ini   # your own config (relative paths are fine)
-#   ./launch_sif.sh --external --log-level DEBUG
+#   ./launch_sif.sh --log-level DEBUG
 #   ./launch_sif.sh --help-launcher          # this help; --help shows the app's options
 #
 # Environment:
@@ -80,7 +83,12 @@ esac
 #   $HOME (top)  disk caches in ~/.cache/clusterviz* (/pbs on CC-IN2P3, where $HOME
 #                is not mounted into the container on its own)
 #   config file  the --config file itself (not its directory, which may be /opt)
-binds=()
+#   socket_dir   the folder of the socket the app listens on and SSH forwards to; bound
+#                explicitly because some sites do not mount /tmp into containers. The app
+#                checks that it belongs to the user.
+socket_dir="/tmp/clusterviz-$(id -un)"
+mkdir -p -m 700 "$socket_dir"
+binds=("$socket_dir")
 for dir in /sps /cvmfs "$home_bind" ${config_file:+"$config_file"}; do
     [ -e "$dir" ] || continue
     covered=false
@@ -95,7 +103,10 @@ if [ -n "${CLUSTERVIZ_BIND:-}" ]; then
     IFS=',' read -r -a extra <<< "$CLUSTERVIZ_BIND"
     binds+=("${extra[@]}")
 fi
-bind_list="$(IFS=,; echo "${binds[*]-}")"
+bind_list="$(IFS=,; echo "${binds[*]}")"
 
-echo "ClusterViz: $RUNTIME run $(basename "$SIF")${bind_list:+ (bind: $bind_list)}"
-exec "$RUNTIME" run ${bind_list:+--bind "$bind_list"} "$SIF" ${args[@]+"${args[@]}"}
+# The app prints this in its "run this on your own computer" command
+export CLUSTERVIZ_LAUNCH_CMD="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
+
+echo "ClusterViz: $RUNTIME run $(basename "$SIF") (bind: $bind_list)"
+exec "$RUNTIME" run --bind "$bind_list" "$SIF" ${args[@]+"${args[@]}"}

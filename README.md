@@ -45,120 +45,51 @@ An advanced interactive web-based visualization platform for astronomical cluste
 
 ## 🔗 Quick Remote Access Setup
 
-Access the application on a remote server (**location of the stored data**) using SSH port forwarding.
+The data is on the cluster, so the app runs there and you use it in the browser on your own computer.
 
-> **Port assignment**: The app automatically assigns each user a personal port derived from their system UID (`8050 + uid % 1000`). This ensures multiple users on the same node never collide. The exact port is printed at startup — you only need it for the manual tunnel method below.
-
----
-
-### **Setup**
-
-**Step 0: Clone the repository on the remote server** (first time only)
-
-Log in to the cluster normally:
+**1. Run one command on your own computer.** Replace `<username>` (twice) with your cluster login name:
 ```bash
-ssh username@remote-server.domain
-# Example for CC-IN2P3:
-# ssh vnistane@cca.in2p3.fr
+ssh -t -L 8050:/tmp/clusterviz-<username>/app.sock <username>@cca.in2p3.fr "/sps/euclid/OU-LE3/CL/ial_workspace/workdir/utils_common/euclid_cluster_viz/launch_sif.sh"
 ```
-Then clone and set up:
-```bash
-git clone https://github.com/virajnistane/EuclidClusterViz.git
+It logs you in, connects the app to your computer and starts it. Nothing to install on the cluster.
+
+**2. When the app says so, open** http://localhost:8050
+
+Keep the terminal open while you use the app. `Ctrl+C`, or closing the terminal, stops it.
+
+> `/sps/euclid/OU-LE3/CL/ial_workspace/workdir/utils_common/euclid_cluster_viz/` is where the Apptainer image `euclid_cluster_viz.sif` and `launch_sif.sh` are kept. On another cluster, change the address after `@` and this path.
+
+### **Optional: a short command**
+
+Add this to `~/.ssh/config` on your own computer. Only `User` differs between users; SSH replaces `%r` with it:
 ```
-
-**Step 1: Start the app on the remote server**
-```bash
-cd /path/to/EuclidClusterViz
-./launch.sh
-```
-At startup the app prints your personal port and the exact tunnel command, e.g.:
-```
-┌─────────────────────────────────────────────────────────────┐
-│  🖥️  REMOTE ACCESS — run this on your LOCAL machine:        │
-│                                                             │
-│ 1) ssh -L 8050:localhost:<YOUR_PORT> <user-name>@<HOSTNAME> │
-│ 2) cd /path/to/ClusterViz                                   │
-│ 3) ./launch.sh                                              │
-│ 4) Then open in browser:  http://localhost:8050             │
-└─────────────────────────────────────────────────────────────┘
-```
-
-**Step 2: Open an SSH tunnel from your local machine**
-```bash
-# Use the exact command printed at startup — note: local port is always 8050,
-# remote port is your personal UID-based port (printed at app startup)
-ssh -L 8050:localhost:<YOUR_PORT> username@remote-server.domain
-cd /path/to/EuclidClusterViz
-./launch.sh
-```
-
-> **🔧 Troubleshooting — `bind [127.0.0.1]:8050: Address already in use`**
-> A previous tunnel is still holding port 8050 on your local machine. Kill it first:
-> ```bash
-> lsof -ti :8050 | xargs kill -9 2>/dev/null; true
-> ```
-> Then retry the `ssh -L` command.
-
-**Step 3: Access in your browser**
-```
-http://localhost:8050
-```
-
-Keep the SSH connection alive while using the application.
-
----
-
-**Step 4 (optional): Add an SSH config entry** — then `ssh ecv-ccin2p3` does everything in one command
-
-Add the following to `~/.ssh/config` on your **local machine**, replacing the placeholders:
-
-```
-Host ecv-ccin2p3                     # or any other alias
-  HostName cca.in2p3.fr              # or your cluster hostname
-  User <YOUR-USERNAME>               # e.g. vnistane
-  IdentityFile ~/.ssh/id_rsa         # path to your SSH key (omit if using password)
-  ForwardX11 yes
+Host clusterviz
+  HostName cca.in2p3.fr
+  User <username>
+  LocalForward 8050 /tmp/clusterviz-%r/app.sock
   RequestTTY yes
-  RemoteCommand cd ~/ClusterViz && exec $SHELL --login
-  GSSAPIAuthentication yes           # remove if your cluster doesn't use Kerberos
-  GSSAPIDelegateCredentials yes      # remove if your cluster doesn't use Kerberos
-  LocalForward 8050 127.0.0.1:<YOUR_PORT>  # YOUR_PORT = 8050 + (your UID % 1000)
+  RemoteCommand /sps/euclid/OU-LE3/CL/ial_workspace/workdir/utils_common/euclid_cluster_viz/launch_sif.sh
 ```
+Then `ssh clusterviz` starts the app.
 
-> **Finding your UID-based port**: log in once normally and run:
-> ```bash
-> python3 -c "import os; print(8050 + os.getuid() % 1000)"
-> ```
-> Use that number for `LocalForward`. It never changes.
->
-> **🔧 Troubleshooting — `bind: Address already in use`**: kill the stale local tunnel first:
-> ```bash
-> lsof -ti :8050 | xargs kill -9 2>/dev/null; true
-> ```
+> If you used an earlier version, remove its `LocalForward 8050 127.0.0.1:<port>` line: the app no longer uses a port on the cluster.
 
-Once configured:
+### **From a clone of the repository** (developers)
+
+Clone it once on the cluster:
 ```bash
-ssh ecv-ccin2p3   # connects, opens tunnel, lands in ~/ClusterViz
-./launch.sh       # start the app
-# then open http://localhost:8050 in your browser
+git clone https://github.com/virajnistane/EuclidClusterViz.git ~/EuclidClusterViz
+```
+Then start the app from your own computer. The first start also creates the Python environment:
+```bash
+ssh -t -L 8050:/tmp/clusterviz-<username>/app.sock <username>@cca.in2p3.fr "cd ~/EuclidClusterViz && ./launch.sh"
 ```
 
----
+### **How it works**
 
-### **Already logged in without `-L`?**
+The app listens on a private socket file on the cluster, `/tmp/clusterviz-<username>/app.sock`, and `-L` connects port 8050 of your computer to it. The path contains your login name, so users never collide, and the folder is readable only by you. Starting the app again on the same node replaces your earlier one.
 
-If you are already connected to the remote node in an existing SSH session (without port forwarding), open a **new terminal** on your local machine and run the tunnel command printed by the app — no need to disconnect.
-
----
-
-### **Connection Verification**
-When successfully connected, you'll see:
-```
-✓ User successfully connected at 16:21:57
-  ✓ SSH tunnel appears to be working correctly
-  Browser: Mozilla/5.0 (...)
-  Connection from: 127.0.0.1
-```
+Already logged in without `-L`? Stop the app with `Ctrl+C` and run the command above on your own computer. A tunnel opened separately can land on a different login node, where the app is not running.
 
 ---
 
@@ -269,9 +200,10 @@ The setup script registers Bash completion for `launch.sh` in `~/.bashrc`. Open 
 - **Collapsible Sections**: Organized controls with expandable/collapsible cards
 
 ### 🌐 **Enterprise Remote Access**
-- **Per-user port assignment**: Each user gets a deterministic port (`8050 + uid % 1000`) — no collisions between users on the same node
-- **Fixed local URL**: tunnel always maps to `localhost:8050` regardless of the remote port — bookmark once
-- **SSH Tunnel Monitoring**: Automatic detection and setup guidance; prints exact tunnel command at startup
+- **One-command access**: a single `ssh` command opens the tunnel and starts the app; no port number to look up
+- **Private per-user socket**: no collisions between users, and nobody else on the node can reach your app
+- **Fixed local URL**: always `localhost:8050` — bookmark once
+- **SSH Tunnel Monitoring**: Automatic detection and setup guidance; prints the exact `ssh` command at startup
 - **Connection Validation**: Real-time feedback on tunnel status and user connectivity
 
 ### ⚡ **Performance Optimization**
@@ -339,8 +271,8 @@ cluster_visualization/
 
 📁 cluster_visualization/scripts/
 ├── launch.sh                       # 🚀 Remote launcher wrapper
-├── run_dash_app_venv.sh            # 🔧 Venv-aware app runner
-└── run_remote_dash.sh              # 🌐 Interactive remote setup helper
+├── launch_sif.sh                   # 📦 Launcher for the Apptainer image
+└── run_dash_app_venv.sh            # 🔧 Venv-aware app runner
 ```
 
 ### **Package Management (pyproject.toml)**
@@ -424,10 +356,7 @@ cluster-viz
 ./launch.sh --config /path/to/custom_config.ini
 cluster-viz --config /path/to/custom_config.ini
 
-# 🌐 Option 4: Enable external access
-cluster-viz --external
-
-# 📝 Option 5: Direct Python execution
+# 📝 Option 4: Direct Python execution
 python cluster_visualization/src/cluster_dash_app.py
 
 # View all available options
@@ -528,9 +457,6 @@ You can specify a custom configuration file when launching the application:
 # Using virtual environment script
 ./cluster_visualization/scripts/run_dash_app_venv.sh --config custom.ini
 
-# Using remote access script
-./cluster_visualization/scripts/run_remote_dash.sh --config custom.ini
-
 # Direct Python execution
 python cluster_visualization/src/cluster_dash_app.py --config custom.ini
 
@@ -600,8 +526,6 @@ Direct Python execution:
   
   Options:
     --config PATH    Path to custom configuration file (default: auto-detect config_local.ini or config.ini)
-    --external       Allow external access (binds to 0.0.0.0 instead of 127.0.0.1)
-    --remote         Alias for --external (for backward compatibility)
     --log-level LVL  Terminal log level: DEBUG, INFO (default), WARNING, ERROR
                      (default from $CLUSTERVIZ_LOG_LEVEL, else [logging] level in the
                      config file; also changeable in the sidebar Configuration section)
@@ -629,12 +553,6 @@ python cluster_visualization/src/cluster_dash_app.py
 
 # Custom configuration file
 python cluster_visualization/src/cluster_dash_app.py --config /path/to/my_config.ini
-
-# External access (for network deployment)
-python cluster_visualization/src/cluster_dash_app.py --external
-
-# Combined: custom config with external access
-python cluster_visualization/src/cluster_dash_app.py --config production.ini --external
 ```
 
 ### When to Use Each Option
@@ -653,14 +571,6 @@ python cluster_visualization/src/cluster_dash_app.py --config production.ini --e
 - **`--help`**:
   - View detailed usage information
   - See all available options and examples
-
-- **`--external`** (Python only):
-  - Accessing from other machines on the network
-  - Accessing from other machines on the network
-  - Running on a server accessible to multiple users
-  - Container/cloud deployments
-  - **Note**: Use SSH tunneling for secure remote access (recommended). With `--external`, anyone who reaches
-    the port can use the app, including the External catalogs file-path field, which reads any file your account can read
 
 ## 🎮 Feature Usage Guide
 
@@ -995,40 +905,19 @@ cluster_visualization/src/
 
 ## 🔧 Troubleshooting & Support
 
-### **Port Conflicts**
-
-#### `bind [127.0.0.1]:8050: Address already in use` (local machine)
-A previous SSH tunnel is still holding port 8050 locally. Kill it and retry:
-```bash
-lsof -ti :8050 | xargs kill -9 2>/dev/null; true
-ssh -L 8050:localhost:<YOUR_PORT> username@remote-server.domain
-```
-
-#### `8184 address already in use` / app falls back to port `9184` (remote)
-A stale ClusterViz process from a previous session is still running on your UID port. The app automatically kills its own stale process before binding, so restarting the app should self-heal. If it still falls back:
-```bash
-# On the remote node — find and kill your own stale process:
-lsof -ti :8184 -sTCP:LISTEN | xargs kill -9 2>/dev/null; true
-# Then relaunch
-./launch.sh
-```
-Replace `8184` with your actual UID port (`python3 -c "import os; print(8050 + os.getuid() % 1000)"`).
-
-#### App started on a fallback port (e.g. `9184`) but tunnel points to `8184`
-Update your tunnel to match the port printed at startup:
-```bash
-# Kill old tunnel locally:
-lsof -ti :8050 | xargs kill -9 2>/dev/null; true
-# Open new tunnel with the correct remote port:
-ssh -L 8050:localhost:9184 username@remote-server.domain
-```
-
 ### **Connection Issues**
-If you can't access the application:
-- Check the port printed at startup — it is personal to your UID, not always 8050
-- Verify your SSH tunnel maps `localhost:8050 → remote:<YOUR_PORT>` (command printed at startup)
-- Keep the SSH connection alive while using the app
-- Already logged in without `-L`? Open a **new terminal** on your local machine and run the tunnel command — no need to disconnect
+
+#### `bind [127.0.0.1]:8050: Address already in use`
+Port 8050 of your own computer is taken, usually by an earlier SSH session. Close that session, or use another local port, e.g. `-L 8051:/tmp/clusterviz-<username>/app.sock`, and open http://localhost:8051.
+
+#### `channel 3: open failed: connect failed`, or the page does not load
+The tunnel is open but the app is not answering:
+- It may still be starting: wait for its "Open in the browser" message, then reload the page.
+- The username in the `-L` path must be your cluster login name.
+- The app must run in the same SSH session as the tunnel. Login nodes differ between sessions.
+
+#### The app says `/tmp/clusterviz-<username>` is not owned by you, or the socket is used by another program
+The app refuses to start instead of taking it over. Remove the folder, or stop the program named in the message. If the folder belongs to another user, ask the administrators to remove it.
 
 ### **Environment & Dependencies**
 ```bash

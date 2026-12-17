@@ -2,76 +2,55 @@
 
 ## Overview
 
-The app includes automatic connection monitoring to detect SSH tunneling issues and guide users through setup.
+The app listens on a private socket file on the cluster and is used through an SSH tunnel. It watches for the first browser connection and explains what to do if none arrives.
 
-**For full setup instructions, see [README.md — Quick Remote Access Setup](https://github.com/virajnistane/EuclidClusterViz/blob/main/README.md#quick-remote-access-setup).**
+**For setup instructions, see [README.md — Quick Remote Access Setup](https://github.com/virajnistane/EuclidClusterViz/blob/main/README.md#quick-remote-access-setup).**
 
-## Per-User Port Assignment
-
-Each user is assigned a deterministic remote port:
+## Per-User Socket
 
 ```
-remote_port = 8050 + (uid % 1000)
+/tmp/clusterviz-<username>/app.sock
 ```
 
-- UID is stable across all cluster nodes (set at account creation, synced via LDAP/NIS)
-- Different users → different ports → no collision on shared interactive nodes
-- Port is printed at startup with the exact `ssh -L` command to use
+- The path contains the login name, so users never collide and have no port number to look up
+- The folder has mode `0700`: nobody else on the node can reach the app
+- The app refuses to start if the folder is a symlink or belongs to another user
+- A ClusterViz the same user left running on that node is stopped and replaced; any other program is left alone
 
-The SSH tunnel always maps **fixed local port 8050** → your personal remote port:
+One command opens the tunnel and starts the app, so both are always on the same login node:
 ```bash
-ssh -L 8050:localhost:<YOUR_PORT> user@host
+ssh -t -L 8050:/tmp/clusterviz-<username>/app.sock <username>@cca.in2p3.fr "/sps/euclid/OU-LE3/CL/ial_workspace/workdir/utils_common/euclid_cluster_viz/launch_sif.sh"
 ```
-So `http://localhost:8050` works as a permanent bookmark regardless of remote port.
+`http://localhost:8050` works as a permanent bookmark.
 
-## Connection Status Messages
+## Messages
 
-### Startup (port bound)
+### Startup
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  🖥️  REMOTE ACCESS — run this on your LOCAL machine:        │
-│                                                             │
-│ 1) ssh -L 8050:localhost:8134 alice@node001.cluster.fr      │
-│ 2) cd /path/to/ClusterViz                                   │
-│ 3) ./launch.sh                                              │
-│ 4) Then open in browser:  http://localhost:8050             │
-│                                                             │
-│  Run step 1 in a NEW terminal — keep the connection open.   │
-└─────────────────────────────────────────────────────────────┘
+  Open in the browser on your own computer:  http://localhost:8050
+
+  Page does not load? This session has no SSH tunnel. Stop the app (Ctrl+C)
+  and run this one command on your own computer:
+
+  ssh -t -L 8050:/tmp/clusterviz-alice/app.sock alice@cca.in2p3.fr "/path/to/launch_sif.sh"
 ```
 
-### Successful browser connection
+### First browser connection
 ```
-✓ User successfully connected at 09:02:31
-  ✓ SSH tunnel appears to be working correctly
-  Browser: Mozilla/5.0 (...)
-  Connection from: 127.0.0.1
+First browser connected: the SSH tunnel works
 ```
 
-### Warning (no connection after 1 minute)
+### No connection after 1 minute
 ```
-⚠️  WARNING: No users have connected yet!
+⚠️  No browser has connected yet
    App has been running for 1.0 minutes
-
-🔗 REQUIRED: SSH Tunnel Setup
-   1. Open a NEW terminal on your LOCAL machine
-   2. Run this command:
-      ssh -L 8050:localhost:8134 alice@node001.cluster.fr
-   3. Keep that SSH connection alive
-   4. Open your browser to: http://localhost:8050
 ```
+followed by the same instructions as at startup.
 
 ## Technical Implementation
 
+- `utils/app_socket.py`: socket path, folder checks, replacing an earlier instance
+- `core/app.py`: `run()` serves Dash on `unix://<path>`; `access_command()` builds the printed command
+- `launch_sif.sh` sets `CLUSTERVIZ_LAUNCH_CMD`, so the app running inside the image prints the launcher's path on the cluster
 - Flask `before_request` middleware records browser connections (filters Mozilla/Chrome/Safari/Firefox)
-- `ConnectionMonitor` daemon thread checks every 10 seconds
-- `bound_port` passed from `try_multiple_ports()` → `run()` → `start_monitoring()` so warning always shows the correct port
-- Monitoring stops cleanly when the server shuts down
-
-## Already Logged In Without `-L`?
-
-If you connected to the remote node in an existing session (without port forwarding):
-1. Look at the app startup output for the tunnel command
-2. Open a **new terminal** on your local machine
-3. Run: `ssh -L 8050:localhost:<YOUR_PORT> user@host`
-4. Open `http://localhost:8050` — no disconnect needed
+- `ConnectionMonitor` daemon thread checks every 10 seconds and stops with the server

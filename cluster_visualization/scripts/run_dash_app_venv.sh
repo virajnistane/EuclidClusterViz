@@ -97,8 +97,7 @@ echo "  - Module prefetch: ${PREFETCH_INFO}"
 echo ""
 
 echo "Starting Dash app server..."
-echo "The app will automatically open in your browser"
-# echo "Available at: http://localhost:8050 (or next available port)"
+echo "The app prints how to open it in your browser"
 echo ""
 echo "Features:"
 echo "  • Algorithm switching (PZWAV/AMICO)"
@@ -114,6 +113,6 @@ echo ""
 # Time the app startup
 APP_START=$(date +%s.%N)
 
-# Pass all arguments to the Python script (allows --config, --external, etc.)
+# Pass all arguments to the Python script (allows --config, --debug, etc.)
 cd "$PROJECT_DIR"
 python cluster_visualization/src/cluster_dash_app.py "$@"

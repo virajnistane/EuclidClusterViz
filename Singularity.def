@@ -88,11 +88,15 @@ From: python:3.14-slim
     Build (from the ClusterViz/ directory):
         make sif
 
-    Simplest: copy launch_sif.sh next to the image and run it; it binds the
-    paths below that exist on the host and passes other options through:
-        ./launch_sif.sh --config my_config.ini
+    Simplest: copy launch_sif.sh next to the image. It binds the paths below that
+    exist on the host and passes other options through. Users start the app from
+    their own computer with one command, then open http://localhost:8050:
+        ssh -t -L 8050:/tmp/clusterviz-<username>/app.sock <username>@<cluster> \
+            "/path/to/launch_sif.sh"
 
-    Or by hand (port 8050 + UID % 1000):
+    The app listens on the socket /tmp/clusterviz-<username>/app.sock, not on a port.
+
+    Or by hand, in an SSH session opened with the same -L option:
         apptainer run --bind /sps,/pbs,/cvmfs clusterviz.sif
 
     Run with your own config:
@@ -104,5 +108,7 @@ From: python:3.14-slim
                 without them) and any config or catalogue files kept there
         /cvmfs  RichCL parameters for the cluster-members "Magnitude limit"
                 switch; without it that filter is silently skipped
+        /tmp    the socket; Apptainer mounts it by default, launch_sif.sh binds
+                /tmp/clusterviz-<username> itself in case the site does not
 
-    Other app options pass through, e.g. --external, --log-level DEBUG.
+    Other app options pass through, e.g. --log-level DEBUG.

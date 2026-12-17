@@ -26,7 +26,7 @@ ALLOWED_FILES = {
 ALLOWED_FUNCTIONS = {
     # Runs before the dependency check: loguru itself may be missing
     "src/cluster_dash_app.py": {"check_environment"},
-    # Startup banner, SSH tunnel box and the "no users connected" box
+    # Startup message and the "no browser has connected yet" box
     "core/app.py": {"run", "check_connections"},
 }
 

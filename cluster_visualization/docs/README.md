@@ -43,63 +43,36 @@ An advanced interactive web-based visualization platform for astronomical cluste
 
 ## 🔗 Quick Remote Access Setup
 
-Access the application on a remote server (**location of the stored data**) using SSH port forwarding:
+The data is on the cluster, so the app runs there and you use it in the browser on your own computer.
 
-### **Step 1: Connect with Port Forwarding**
-From your **local machine**, run:
-
+**1. Run one command on your own computer.** Replace `<username>` (twice) with your cluster login name:
 ```bash
-# Connect to remote server with port forwarding
-ssh -L 8050:localhost:8050 username@remote-server.domain
-
-# Example for CC-IN2P3 systems:
-ssh -L 8050:localhost:8050 vnistane@cca.in2p3.fr
+ssh -t -L 8050:/tmp/clusterviz-<username>/app.sock <username>@cca.in2p3.fr "/sps/euclid/OU-LE3/CL/ial_workspace/workdir/utils_common/euclid_cluster_viz/launch_sif.sh"
 ```
+It logs you in, connects the app to your computer and starts it. Nothing to install on the cluster.
 
-### **Step 2: Clone the Repository**
-Once connected to the remote server, clone the repository:
+**2. When the app says so, open** http://localhost:8050
 
+Keep the terminal open while you use the app. `Ctrl+C`, or closing the terminal, stops it.
+
+> `/sps/euclid/OU-LE3/CL/ial_workspace/workdir/utils_common/euclid_cluster_viz/` is where the Apptainer image `euclid_cluster_viz.sif` and `launch_sif.sh` are kept. On another cluster, change the address after `@` and this path.
+
+### **From a clone of the repository** (developers)
+
+Clone it once on the cluster:
 ```bash
-# Clone the repository
-git clone https://github.com/virajnistane/EuclidClusterViz.git
-cd EuclidClusterViz
-
-# Or use SSH if you have access:
-# git clone git@github.com:virajnistane/EuclidClusterViz.git
+git clone https://github.com/virajnistane/EuclidClusterViz.git ~/EuclidClusterViz
 ```
-
-### **Step 3: Launch the Application**
-Navigate to the project directory and launch:
-
+Then start the app from your own computer. The first start also creates the Python environment:
 ```bash
-cd /path/to/ClusterViz  # or just 'cd EuclidClusterViz' if you just cloned
-./launch.sh
+ssh -t -L 8050:/tmp/clusterviz-<username>/app.sock <username>@cca.in2p3.fr "cd ~/EuclidClusterViz && ./launch.sh"
 ```
 
-### **Step 4: Access in Your Browser**
-Open your web browser on your **local machine** and navigate to:
-```
-http://localhost:8050
-```
+### **How it works**
 
-**Important**: Keep the SSH connection alive while using the application.
+The app listens on a private socket file on the cluster, `/tmp/clusterviz-<username>/app.sock`, and `-L` connects port 8050 of your computer to it. The path contains your login name, so users never collide, and the folder is readable only by you. Starting the app again on the same node replaces your earlier one.
 
-### **Alternative Ports** (if 8050 is in use)
-```bash
-# Try alternative ports
-ssh -L 8051:localhost:8050 username@remote-server.domain  # Access: http://localhost:8051
-ssh -L 8052:localhost:8050 username@remote-server.domain  # Access: http://localhost:8052
-ssh -L 8053:localhost:8050 username@remote-server.domain  # Access: http://localhost:8053
-```
-
-### **Connection Verification**
-When successfully connected, you'll see:
-```
-✓ User successfully connected at 16:21:57
-  ✓ SSH tunnel appears to be working correctly
-  Browser: Mozilla/5.0 (...)
-  Connection from: 127.0.0.1
-```
+Already logged in without `-L`? Stop the app with `Ctrl+C` and run the command above on your own computer. A tunnel opened separately can land on a different login node, where the app is not running.
 
 ---
 
@@ -204,7 +177,7 @@ The same tasks are available through `make` (run `make` for the list):
 ### 🌐 **Enterprise Remote Access**
 - **SSH Tunnel Monitoring**: Automatic detection and setup guidance for remote connections
 - **Connection Validation**: Real-time feedback on tunnel status and user connectivity
-- **Multi-port Support**: Automatic fallback to available ports (8050, 8051, 8052, 8053)
+- **Private per-user socket**: no port number to look up and no collisions between users
 - **Production Ready**: Robust error handling and connection management
 
 ### ⚡ **Performance Optimization**
@@ -323,9 +296,6 @@ python cluster_visualization/src/cluster_dash_app.py
 # With custom config
 python cluster_visualization/src/cluster_dash_app.py --config my_config.ini
 
-# With custom config and external access
-python cluster_visualization/src/cluster_dash_app.py --config my_config.ini --external
-
 # View all available options
 python cluster_visualization/src/cluster_dash_app.py --help
 ```
@@ -418,9 +388,6 @@ You can specify a custom configuration file when launching the application:
 # Using virtual environment script
 ./cluster_visualization/scripts/run_dash_app_venv.sh --config custom.ini
 
-# Using remote access script
-./cluster_visualization/scripts/run_remote_dash.sh --config custom.ini
-
 # Direct Python execution
 python cluster_visualization/src/cluster_dash_app.py --config custom.ini
 
@@ -490,8 +457,6 @@ Direct Python execution:
   
   Options:
     --config PATH    Path to custom configuration file (default: auto-detect config_local.ini or config.ini)
-    --external       Allow external access (binds to 0.0.0.0 instead of 127.0.0.1)
-    --remote         Alias for --external (for backward compatibility)
     --log-level LVL  Terminal log level: DEBUG, INFO (default), WARNING, ERROR
                      (default from $CLUSTERVIZ_LOG_LEVEL, else [logging] level in the
                      config file; also changeable in the sidebar Configuration section)
@@ -519,12 +484,6 @@ python cluster_visualization/src/cluster_dash_app.py
 
 # Custom configuration file
 python cluster_visualization/src/cluster_dash_app.py --config /path/to/my_config.ini
-
-# External access (for network deployment)
-python cluster_visualization/src/cluster_dash_app.py --external
-
-# Combined: custom config with external access
-python cluster_visualization/src/cluster_dash_app.py --config production.ini --external
 ```
 
 ### When to Use Each Option
@@ -543,13 +502,6 @@ python cluster_visualization/src/cluster_dash_app.py --config production.ini --e
 - **`--help`**:
   - View detailed usage information
   - See all available options and examples
-
-- **`--external`** (Python only):
-  - Accessing from other machines on the network
-  - Accessing from other machines on the network
-  - Running on a server accessible to multiple users
-  - Container/cloud deployments
-  - **Note**: Use SSH tunneling for secure remote access (recommended)
 
 ## 🎮 Feature Usage Guide
 
@@ -827,11 +779,18 @@ cluster_visualization/src/
 ## 🔧 Troubleshooting & Support
 
 ### **Connection Issues**
-If you can't access the application:
-- Verify SSH port forwarding is active (see Quick Remote Access Setup above)
-- Keep the SSH connection alive while using the app
-- Access via `http://localhost:8050` (not the server IP)
-- If port 8050 is in use, try alternative ports: 8051, 8052, 8053
+
+#### `bind [127.0.0.1]:8050: Address already in use`
+Port 8050 of your own computer is taken, usually by an earlier SSH session. Close that session, or use another local port, e.g. `-L 8051:/tmp/clusterviz-<username>/app.sock`, and open http://localhost:8051.
+
+#### `channel 3: open failed: connect failed`, or the page does not load
+The tunnel is open but the app is not answering:
+- It may still be starting: wait for its "Open in the browser" message, then reload the page.
+- The username in the `-L` path must be your cluster login name.
+- The app must run in the same SSH session as the tunnel. Login nodes differ between sessions.
+
+#### The app says `/tmp/clusterviz-<username>` is not owned by you, or the socket is used by another program
+The app refuses to start instead of taking it over. Remove the folder, or stop the program named in the message. If the folder belongs to another user, ask the administrators to remove it.
 
 ### **Environment & Dependencies**
 ```bash

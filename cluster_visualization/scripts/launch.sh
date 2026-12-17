@@ -47,10 +47,6 @@ while [[ $# -gt 0 ]]; do
             APP_ARGS+=("--log-level" "$2")
             shift 2
             ;;
-        --external|--remote)
-            APP_ARGS+=("$1")
-            shift
-            ;;
         *)
             echo "Unknown option: $1"
             echo "Use --help for usage information"
@@ -71,8 +67,6 @@ if [ "$SHOW_HELP" = true ]; then
     echo "  --help, -h               Show this help message"
     echo "  --debug                  Run the app in debug mode with hot-reloading"
     echo "  --log-level LEVEL        Terminal log level: DEBUG, INFO (default), WARNING, ERROR"
-    echo "  --external               Allow external network access"
-    echo "  --remote                 Alias for --external"
     echo ""
     echo "EXAMPLES:"
     echo "  ./launch.sh"

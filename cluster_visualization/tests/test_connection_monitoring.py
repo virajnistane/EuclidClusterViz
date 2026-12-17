@@ -1,65 +1,62 @@
-#!/usr/bin/env python3
-"""
-Test script to demonstrate connection monitoring functionality.
-This will start the app and show the warning if no connections are made.
-"""
+"""The "no browser has connected yet" message and the command it prints."""
 
+import contextlib
+import io
 import os
-import signal
-import sys
-import threading
-import time
+import unittest
+from datetime import timedelta
+from unittest.mock import patch
 
-# Add the project path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "cluster_visualization", "src"))
+from cluster_visualization.core import app as core_app
+from cluster_visualization.core.app import ConnectionMonitor, access_command
 
 
-def test_connection_monitoring():
-    """Test the connection monitoring warning system"""
-    print("=== Connection Monitoring Test ===")
-    print("This test will start the Dash app without opening a browser")
-    print("and demonstrate the warning system when no users connect.")
-    print("")
+class ConnectionMonitorTest(unittest.TestCase):
+    def check(self, monitor):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            monitor.check_connections()
+        return out.getvalue()
 
-    # Import after setting up path
-    from cluster_visualization.src.cluster_dash_app import ClusterVisualizationApp
+    def test_warns_once_when_nobody_connects(self):
+        monitor = ConnectionMonitor()
+        self.assertEqual(self.check(monitor), "")  # too early
+        monitor.start_time -= timedelta(minutes=2)
+        self.assertIn(access_command(), self.check(monitor))
+        self.assertEqual(self.check(monitor), "")
 
-    app = ClusterVisualizationApp()
+    def test_silent_after_a_connection(self):
+        monitor = ConnectionMonitor()
+        monitor.start_time -= timedelta(minutes=2)
+        monitor.record_connection("Mozilla/5.0", "<local>")
+        self.assertEqual(self.check(monitor), "")
 
-    # Set up signal handler to stop cleanly
-    stop_event = threading.Event()
 
-    def signal_handler(sig, frame):
-        print("\nStopping test...")
-        stop_event.set()
+class AccessCommandTest(unittest.TestCase):
+    def command(self, node, launch_cmd=None):
+        env = {"CLUSTERVIZ_LAUNCH_CMD": launch_cmd} if launch_cmd else {}
+        with (
+            patch.dict(os.environ, env),
+            patch.object(core_app.socket, "gethostbyaddr", return_value=(node, [], [])),
+            patch.object(core_app, "username", return_value="alice"),
+            patch.object(core_app, "socket_path", return_value="/tmp/clusterviz-alice/app.sock"),
+        ):
+            if not launch_cmd:
+                os.environ.pop("CLUSTERVIZ_LAUNCH_CMD", None)
+            return access_command()
 
-    signal.signal(signal.SIGINT, signal_handler)
+    def test_image_launcher_and_generic_login_name(self):
+        self.assertEqual(
+            self.command("cca012.in2p3.fr", "/sps/shared/launch_sif.sh"),
+            "ssh -t -L 8050:/tmp/clusterviz-alice/app.sock alice@cca.in2p3.fr "
+            '"/sps/shared/launch_sif.sh"',
+        )
 
-    # Start the app in a separate thread
-    def run_app():
-        try:
-            app.run(auto_open=False, debug=False)
-        except:
-            pass  # Ignore errors when stopping
-
-    app_thread = threading.Thread(target=run_app, daemon=True)
-    app_thread.start()
-
-    print("App started. Waiting for connection warning...")
-    print("The warning should appear in about 30 seconds if no one connects.")
-    print("Press Ctrl+C to stop the test.")
-    print("")
-
-    # Wait for the test to finish or be interrupted
-    try:
-        # Wait for 60 seconds or until interrupted
-        stop_event.wait(60)
-    except KeyboardInterrupt:
-        pass
-
-    print("\nTest completed.")
-    print("If you saw a warning message, the connection monitoring is working correctly!")
+    def test_repository_and_other_hosts(self):
+        command = self.command("node7.example.org")
+        self.assertIn("alice@node7.example.org", command)
+        self.assertTrue(command.endswith(' && ./launch.sh"'))
 
 
 if __name__ == "__main__":
-    test_connection_monitoring()
+    unittest.main()

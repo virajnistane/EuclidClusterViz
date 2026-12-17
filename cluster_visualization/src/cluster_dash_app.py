@@ -3,7 +3,8 @@
 Cluster Visualization Dash App
 
 A self-contained Dash application for interactive cluster detection data visualization.
-This app runs as a web server and automatically opens in browser without manual intervention.
+This app runs as a web server on a per-user Unix socket; users reach it through an SSH tunnel
+(see utils/app_socket.py).
 
 Features:
 - Algorithm switching (PZWAV/AMICO)
@@ -17,8 +18,6 @@ Features:
 USAGE:
 - Default config: python cluster_dash_app.py
 - Custom config:  python cluster_dash_app.py --config /path/to/custom_config.ini
-- External access: python cluster_dash_app.py --external
-- Combined:        python cluster_dash_app.py --config /path/to/config.ini --external
 """
 
 import argparse
@@ -28,7 +27,6 @@ import os
 import sys
 import threading
 import time
-import webbrowser
 # from datetime import datetime, timedelta
 
 _T0 = time.perf_counter()
@@ -91,6 +89,7 @@ if src_path not in sys.path:
 from config import get_config
 from loguru import logger
 
+from cluster_visualization.utils.app_socket import is_listening, socket_path
 from cluster_visualization.utils.hips_routes import register_hips_routes
 from cluster_visualization.utils.log import ENV_VAR, LEVELS, choose_level, setup_logging
 
@@ -104,8 +103,6 @@ def parse_arguments():
 Examples:
   %(prog)s                                    # Use default config (config_local.ini or config.ini)
   %(prog)s --config /path/to/custom.ini       # Use custom config file
-  %(prog)s --external                         # Allow external access (0.0.0.0)
-  %(prog)s --config custom.ini --external     # Custom config with external access
         """,
     )
     parser.add_argument(
@@ -113,14 +110,6 @@ Examples:
         type=str,
         default=None,
         help="Path to custom configuration file (default: auto-detect config_local.ini or config.ini)",
-    )
-    parser.add_argument(
-        "--external",
-        action="store_true",
-        help="Allow external access to the app (binds to 0.0.0.0 instead of 127.0.0.1)",
-    )
-    parser.add_argument(
-        "--remote", action="store_true", help="Alias for --external (for backward compatibility)"
     )
     parser.add_argument(
         "--debug", action="store_true", help="Run the app in debug mode with hot-reloading"
@@ -438,68 +427,24 @@ class ClusterVisualizationApp:
             # All modular components should be available - this should not happen
             raise ImportError("Required callback modules not available")
 
-    def open_browser(self, port=8050, delay=1.5):
-        """Open browser after a short delay"""
-
-        def open_browser_delayed():
-            time.sleep(delay)
-            webbrowser.open(f"http://localhost:{port}")
-
-        browser_thread = threading.Thread(target=open_browser_delayed)
-        browser_thread.daemon = True
-        browser_thread.start()
-
-    def run(self, host="localhost", port=8050, debug=False, auto_open=True, external_access=False):
+    def run(self, debug=False):
         """Run the Dash app using modular core"""
-        if self.core:
-            # Use modular core
-            return self.core.run(host, port, debug, auto_open, external_access)
-        else:
-            # Core module should always be available - this should not happen
-            raise ImportError("Required core module not available")
+        self.core.run(debug=debug)
 
 
 def main():
     """Main function to run the app"""
     # Arguments are already parsed globally as 'args'
 
-    # Check for external access flag
-    external_access = args.external or args.remote
-    debug = args.debug
-    
-    if external_access:
-        logger.info("External access enabled (binding to 0.0.0.0)")
-    else:
-        logger.debug("Local access only (binding to 127.0.0.1)")
-
     app = ClusterVisualizationApp()
     logger.info(f"App initialized {time.perf_counter() - _T0:.1f}s after start")
-
-    # Derive per-user ports from UID so multiple users on same node never collide.
-    # UID is stable across all cluster nodes (set at account creation).
-    uid_offset = os.getuid() % 1000
-    user_ports = [
-        8050 + uid_offset,
-        8050 + uid_offset + 1000,
-        8050 + uid_offset + 2000,
-    ]
 
     # Preload the default algorithm once the server accepts connections, so startup
     # is not slowed down; load_data is lock-protected, so early requests just wait.
     def _preload_default_data():
-        import socket
-
         deadline = time.time() + 120
-        while time.time() < deadline:
-            for port in user_ports:
-                with socket.socket() as sock:
-                    sock.settimeout(0.2)
-                    if sock.connect_ex(("127.0.0.1", port)) == 0:
-                        break
-            else:
-                time.sleep(0.1)
-                continue
-            break
+        while time.time() < deadline and not is_listening(socket_path()):
+            time.sleep(0.1)
         try:
             app.data_loader.load_data(select_algorithm="PZWAV")
             logger.info("Preloaded default data (PZWAV)")
@@ -517,27 +462,7 @@ def main():
 
     threading.Thread(target=_preload_default_data, daemon=True).start()
 
-    if app.core:
-        app.core.try_multiple_ports(
-            ports=user_ports,
-            debug=debug,
-            auto_open=False,
-            external_access=external_access,
-        )
-    else:
-        for port in user_ports:
-            try:
-                app.run(port=port, debug=debug, auto_open=False, external_access=external_access)
-                break
-            except SystemExit:
-                logger.warning(f"Port {port} is busy, trying next port...")
-                continue
-            except OSError as e:
-                if "Address already in use" in str(e):
-                    logger.warning(f"Port {port} is busy, trying next port...")
-                    continue
-                else:
-                    raise e
+    app.run(debug=args.debug)
 
 
 if __name__ == "__main__":

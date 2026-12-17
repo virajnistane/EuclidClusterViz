@@ -6,6 +6,7 @@ Tests the UI layout generation and core application functionality.
 
 import os
 import sys
+import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -20,7 +21,8 @@ except ImportError:
     UI_AVAILABLE = False
 
 try:
-    from core.app import ClusterVisualizationCore
+    from cluster_visualization.core import app as core_app
+    from cluster_visualization.core.app import ClusterVisualizationCore
 
     CORE_AVAILABLE = True
 except ImportError:
@@ -100,135 +102,40 @@ class TestClusterVisualizationCore(unittest.TestCase):
         self.assertIsNotNone(self.core)
         self.assertEqual(self.core.app, self.mock_app)
 
-    @patch("webbrowser.open")
-    @patch("threading.Thread")
-    def test_open_browser(self, mock_thread, mock_webbrowser):
-        """Test browser opening functionality"""
-        self.core.open_browser(port=8051, delay=0.1)
+    def run_core(self, path, debug):
+        with (
+            patch.object(core_app, "socket_path", return_value=path),
+            patch.dict(os.environ),
+            patch("builtins.print"),
+        ):
+            self.core.run(debug=debug)
+            return os.environ["HOST"], os.environ["PORT"]
 
-        # Should create a thread for delayed browser opening
-        mock_thread.assert_called_once()
+    def test_run_serves_on_the_socket(self):
+        """The server gets the user's socket, also through Dash's HOST/PORT variables"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "clusterviz-test", "app.sock")
+            env = self.run_core(path, debug=False)
 
-        # Get the thread target function and call it to test webbrowser.open
-        thread_args = mock_thread.call_args
-        target_function = thread_args[1]["target"]  # keyword argument 'target'
+        self.assertEqual(env, (f"unix://{path}", "8050"))
+        self.mock_app.run_server.assert_called_once_with(
+            host=f"unix://{path}",
+            port=8050,
+            debug=False,
+            use_reloader=False,
+            dev_tools_hot_reload=False,
+            dev_tools_ui=False,
+            dev_tools_props_check=False,
+        )
 
-        # Call the target function to simulate thread execution
-        target_function()
-
-        # Should call webbrowser.open with correct URL
-        mock_webbrowser.assert_called_once_with("http://localhost:8051")
-
-    def test_run_basic(self):
-        """Test basic run functionality"""
-        with patch.object(self.core, "open_browser") as mock_open_browser:
-            with patch("builtins.print"):  # Suppress print output
-                # Mock the app.run_server to avoid actually starting a server
-                self.mock_app.run_server = MagicMock()
-
-                self.core.run(
-                    host="localhost", port=8050, debug=False, auto_open=True, external_access=False
-                )
-
-                # Should call open_browser when auto_open is True
-                mock_open_browser.assert_called_once_with(8050)
-
-                # Should call app.run_server with correct parameters
-                self.mock_app.run_server.assert_called_once_with(
-                    host="localhost",
-                    port=8050,
-                    debug=False,
-                    dev_tools_hot_reload=False,
-                    dev_tools_ui=False,
-                    dev_tools_props_check=False,
-                )
-
-    def test_run_external_access(self):
-        """Test run with external access"""
-        with patch.object(self.core, "open_browser") as mock_open_browser:
-            with patch("builtins.print"):  # Suppress print output
-                self.mock_app.run_server = MagicMock()
-
-                self.core.run(
-                    host="localhost", port=8050, debug=False, auto_open=True, external_access=True
-                )
-
-                # Should not call open_browser when external_access is True
-                mock_open_browser.assert_not_called()
-
-                # Should call app.run_server with host='0.0.0.0'
-                call_args = self.mock_app.run_server.call_args
-                self.assertEqual(call_args[1]["host"], "0.0.0.0")
-
-    def test_run_no_auto_open(self):
-        """Test run without auto-opening browser"""
-        with patch.object(self.core, "open_browser") as mock_open_browser:
-            with patch("builtins.print"):  # Suppress print output
-                self.mock_app.run_server = MagicMock()
-
-                self.core.run(auto_open=False)
-
-                # Should not call open_browser when auto_open is False
-                mock_open_browser.assert_not_called()
-
-    def test_try_multiple_ports_success(self):
-        """Test trying multiple ports when first succeeds"""
-        with patch.object(self.core, "run") as mock_run:
-            mock_run.return_value = None  # Simulate successful run
-
-            self.core.try_multiple_ports(ports=[8050, 8051, 8052])
-
-            # Should only call run once (first port succeeds)
-            mock_run.assert_called_once_with(port=8050)
-
-    def test_try_multiple_ports_address_in_use(self):
-        """Test trying multiple ports when first is busy"""
-        with patch.object(self.core, "run") as mock_run:
-            # First call raises "Address already in use", second succeeds
-            mock_run.side_effect = [OSError("Address already in use"), None]  # Second call succeeds
-
-            with patch("builtins.print"):  # Suppress print output
-                self.core.try_multiple_ports(ports=[8050, 8051, 8052])
-
-            # Should call run twice (first fails, second succeeds)
-            self.assertEqual(mock_run.call_count, 2)
-
-            # Check the port arguments
-            calls = mock_run.call_args_list
-            self.assertEqual(calls[0][1]["port"], 8050)
-            self.assertEqual(calls[1][1]["port"], 8051)
-
-    def test_try_multiple_ports_other_error(self):
-        """Test trying multiple ports with non-address error"""
-        with patch.object(self.core, "run") as mock_run:
-            # Raise a different OSError that should be re-raised
-            mock_run.side_effect = OSError("Some other error")
-
-            with self.assertRaises(OSError) as context:
-                self.core.try_multiple_ports(ports=[8050, 8051, 8052])
-
-            self.assertIn("Some other error", str(context.exception))
-
-            # Should only call run once before re-raising
-            mock_run.assert_called_once()
-
-    @patch("sys.argv", ["script.py", "--external"])
-    def test_check_command_line_args_external(self):
-        """Test command line argument checking for external access"""
-        result = ClusterVisualizationCore.check_command_line_args()
-        self.assertTrue(result)
-
-    @patch("sys.argv", ["script.py", "--remote"])
-    def test_check_command_line_args_remote(self):
-        """Test command line argument checking for remote access"""
-        result = ClusterVisualizationCore.check_command_line_args()
-        self.assertTrue(result)
-
-    @patch("sys.argv", ["script.py"])
-    def test_check_command_line_args_none(self):
-        """Test command line argument checking with no special args"""
-        result = ClusterVisualizationCore.check_command_line_args()
-        self.assertFalse(result)
+    def test_run_stops_when_the_socket_is_not_usable(self):
+        """A folder that is not the user's own ends the app before the server starts"""
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = os.path.join(tmp, "clusterviz-test")
+            os.symlink(tmp, folder)
+            with self.assertRaises(SystemExit):
+                self.run_core(os.path.join(folder, "app.sock"), debug=False)
+        self.mock_app.run_server.assert_not_called()
 
 
 class TestIntegration(unittest.TestCase):

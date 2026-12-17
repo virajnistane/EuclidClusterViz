@@ -1,20 +1,48 @@
 """
 Core application module for cluster visualization.
 
-Contains the main application coordination logic, browser management,
+Contains the main application coordination logic, connection monitoring,
 and server startup functionality.
 """
 
-import getpass
 import logging
+import os
 import socket
 import sys
 import threading
 import time
-import webbrowser
 from datetime import datetime, timedelta
 
 from loguru import logger
+
+from cluster_visualization.utils.app_socket import (
+    AppSocketError,
+    prepare_socket,
+    socket_path,
+    username,
+)
+
+LOCAL_URL = "http://localhost:8050"
+
+
+def access_command() -> str:
+    """The one command, run on the user's own computer, that opens the tunnel and starts the app.
+
+    Tunnel and app share one SSH session, so they are always on the same login node.
+    """
+    try:
+        hostname = socket.gethostbyaddr(socket.gethostname())[0]
+    except OSError:
+        hostname = "<cluster-address>"
+    # CC-IN2P3: users log in to the generic name (cca), not to one node (cca012)
+    node, dot, domain = hostname.partition(".")
+    if "cc" in node:
+        hostname = node.rstrip("0123456789") + dot + domain
+
+    project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    # launch_sif.sh sets the variable: inside the image the project path is not a host path
+    start = os.environ.get("CLUSTERVIZ_LAUNCH_CMD") or f"cd {project_root} && ./launch.sh"
+    return f'ssh -t -L 8050:{socket_path()} {username()}@{hostname} "{start}"'
 
 
 class ConnectionMonitor:
@@ -33,11 +61,11 @@ class ConnectionMonitor:
         self.connections.add(connection_id)
 
         if is_first_connection:
-            via = " (SSH tunnel works)" if ip in ("127.0.0.1", "localhost") else ""
-            logger.info(f"First browser connected from {ip or 'unknown'}{via}")
+            # werkzeug reports "<local>" as the address of every Unix socket connection
+            logger.info("First browser connected: the SSH tunnel works")
             logger.debug(f"Browser: {user_agent or 'unknown'}")
 
-    def check_connections(self, warn_after_minutes=1, bound_port=None):
+    def check_connections(self, warn_after_minutes=1):
         """Check if any connections have been made and warn if not"""
         if self.warning_sent or not self.monitoring_active:
             return
@@ -45,39 +73,25 @@ class ConnectionMonitor:
         elapsed = datetime.now() - self.start_time
         if elapsed > timedelta(minutes=warn_after_minutes) and not self.connections:
             self.warning_sent = True
-            elapsed_seconds = elapsed.total_seconds()
-
-            try:
-                hostname = socket.gethostbyaddr(socket.gethostname())[0]
-            except:
-                hostname = "remotehost"
-
-            remote_port = bound_port or 8050
-            user = getpass.getuser()
 
             print("\n" + "=" * 70)
-            print("⚠️  WARNING: No users have connected yet!")
-            print(f"   App has been running for {elapsed_seconds/60:.1f} minutes")
+            print("⚠️  No browser has connected yet")
+            print(f"   App has been running for {elapsed.total_seconds() / 60:.1f} minutes")
             print("")
-            print("🔗 REQUIRED: SSH Tunnel Setup")
-            print("   This app runs on a remote server and requires SSH tunneling.")
+            print(f"   Open {LOCAL_URL} in the browser on your own computer.")
             print("")
-            print("   1. Open a NEW terminal on your LOCAL machine")
-            print("   2. Run this command:")
-            print(f"      ssh -L 8050:localhost:{remote_port} {user}@{hostname}")
-            print("   3. Keep that SSH connection alive")
-            print("   4. Open your browser to: http://localhost:8050")
-            print("")
-            print("   Then open a NEW terminal and run the tunnel command above.")
+            print("   If the page does not load, this session has no SSH tunnel:")
+            print("   1. Stop the app here with Ctrl+C")
+            print("   2. Run this command on your own computer:")
+            print(f"      {access_command()}")
             print("=" * 70 + "\n")
 
-    def start_monitoring(self, check_interval=10, bound_port=None):
+    def start_monitoring(self, check_interval=10):
         """Start background monitoring thread"""
-        self._bound_port = bound_port
 
         def monitor():
             while self.monitoring_active:
-                self.check_connections(bound_port=self._bound_port)
+                self.check_connections()
                 time.sleep(check_interval)
 
         thread = threading.Thread(target=monitor, daemon=True)
@@ -89,7 +103,7 @@ class ConnectionMonitor:
 
 
 class ClusterVisualizationCore:
-    """Core application coordination and browser management"""
+    """Core application coordination and server startup"""
 
     def __init__(self, app):
         """
@@ -184,67 +198,29 @@ class ClusterVisualizationCore:
 
             app.server._connection_tracking_setup = True
 
-    def open_browser(self, port=8050, delay=1.5):
-        """Open browser after a short delay"""
-
-        def open_browser_delayed():
-            time.sleep(delay)
-            webbrowser.open(f"http://localhost:{port}")
-
-        browser_thread = threading.Thread(target=open_browser_delayed)
-        browser_thread.daemon = True
-        browser_thread.start()
-
-    def run(self, host="localhost", port=8050, debug=False, auto_open=True, external_access=False):
-        """Run the Dash app"""
-        # If external_access is True, bind to all interfaces and don't auto-open browser
-        if external_access:
-            host = "0.0.0.0"
-            auto_open = False
-
-        if auto_open:
-            self.open_browser(port)
-
-        # Get the actual hostname for SSH instructions
+    def run(self, debug=False):
+        """Serve the app on the user's socket (see utils/app_socket.py) until it is stopped"""
+        path = socket_path()
         try:
-            hostname = socket.gethostbyaddr(socket.gethostname())[0]
-            try:
-                # Specific for cca
-                nodename = [part for part in hostname.split(".") if 'cc' in part][0]
-                nodename_generic = ''.join([c for c in nodename if not c.isdigit()])
-                hostname = hostname.replace(nodename, nodename_generic)
-            except:
-                pass
-        except:
-            hostname = "remotehost"
+            prepare_socket(path)
+        except AppSocketError as e:
+            logger.error(str(e))
+            sys.exit(1)
 
-        import os as _os
-        project_root = (
-            _os.path.dirname(
-                _os.path.dirname(
-                    _os.path.dirname(
-                        _os.path.abspath(__file__)))))
-        
-        user = getpass.getuser()
         print("=== Cluster Visualization Dash App ===")
-        print(f"Server starting on port {port}")
         print("")
-        print("┌─────────────────────────────────────────────────────────────┐")
-        print("│  🖥️  REMOTE ACCESS — run this on your LOCAL machine:         │")
-        print("│                                                             │")
-        print(f"│ 1) ssh -L 8050:localhost:{port} {user}@{hostname}")
-        print(f"│ 2) cd {project_root}")
-        print("│ 3) ./launch.sh                                              │")
-        print("│ 4) Then open in browser:  http://localhost:8050             │")
-        print("│                                                             │")
-        print("│  Run step 1 in a NEW terminal — keep the connection open.   │")
-        print("└─────────────────────────────────────────────────────────────┘")
+        print(f"  Open in the browser on your own computer:  {LOCAL_URL}")
+        print("")
+        print("  Page does not load? This session has no SSH tunnel. Stop the app (Ctrl+C)")
+        print("  and run this one command on your own computer:")
+        print("")
+        print(f"  {access_command()}")
         print("")
         print("Loading data and setting up visualization...")
         print("Press Ctrl+C to stop the server")
         print("")
-        # Suppress Dash/Flask/werkzeug startup banners — they show the remote port
-        # which confuses users who should use localhost:8050 via the SSH tunnel.
+        # Suppress Dash/Flask/werkzeug startup banners: they show the socket path, which
+        # confuses users who should open localhost:8050 via the SSH tunnel.
         logging.getLogger("dash").setLevel(logging.WARNING)
         logging.getLogger("dash.dash").setLevel(logging.WARNING)
         logging.getLogger("werkzeug").setLevel(logging.ERROR)
@@ -255,22 +231,21 @@ class ClusterVisualizationCore:
         except Exception:
             pass
 
-        # Start connection monitoring
-        if hasattr(self, "connection_monitor"):
-            self.connection_monitor.start_monitoring(bound_port=port)
-            logger.debug("Connection monitoring started: warns if no browser connects within 1 minute")
+        self.connection_monitor.start_monitoring()
+        logger.debug("Connection monitoring started: warns if no browser connects within 1 minute")
 
-        # Dash >= 2.16 lets the HOST / PORT environment variables override the arguments.
-        # Conda toolchains export HOST=x86_64-conda-linux-gnu (not a resolvable name),
-        # which made every bind fail with "Name or service not known". Pin both to the
-        # values chosen here (process-local; the user's shell is unaffected).
-        _os.environ["HOST"] = host
-        _os.environ["PORT"] = str(port)
+        # werkzeug serves on a Unix socket for a unix:// host and ignores the port, but Dash
+        # requires a valid port number.
+        host, port = f"unix://{path}", 8050
+        # Dash >= 2.16 lets the HOST / PORT environment variables override the arguments
+        # (conda toolchains export HOST=x86_64-conda-linux-gnu). Pin both to the values
+        # chosen here (process-local; the user's shell is unaffected).
+        os.environ["HOST"] = host
+        os.environ["PORT"] = str(port)
 
         try:
             # use_reloader=False: Werkzeug's file-watcher restart forks a second process that
-            # reruns all module-level init (data loading, port selection) and fights
-            # _free_port_if_stale over the same port — was causing the port-hopping/reinit loop.
+            # reruns all module-level init (data loading) and fights over the same socket.
             self.app.run_server(
                 host=host,
                 port=port,
@@ -283,86 +258,4 @@ class ClusterVisualizationCore:
                 dev_tools_props_check=debug,
             )
         finally:
-            # Stop monitoring when server shuts down
-            if hasattr(self, "connection_monitor"):
-                self.connection_monitor.stop_monitoring()
-
-    @staticmethod
-    def _free_port_if_stale(port) -> bool:
-        """Kill any process owned by the current user listening on port; True if one was killed."""
-        import os as _os
-        import signal
-        import subprocess
-        freed = False
-        try:
-            result = subprocess.run(
-                ["lsof", "-ti", f":{port}", "-sTCP:LISTEN"],
-                capture_output=True, text=True
-            )
-            pids = [int(p) for p in result.stdout.split() if p.strip()]
-            uid = _os.getuid()
-            for pid in pids:
-                try:
-                    proc_uid = _os.stat(f"/proc/{pid}").st_uid
-                except OSError:
-                    # /proc not available (non-Linux); fall back to checking via ps
-                    try:
-                        ps = subprocess.run(
-                            ["ps", "-o", "uid=", "-p", str(pid)],
-                            capture_output=True, text=True
-                        )
-                        proc_uid = int(ps.stdout.strip())
-                    except Exception:
-                        continue
-                if proc_uid == uid:
-                    _os.kill(pid, signal.SIGTERM)
-                    logger.info(f"Freed port {port} (terminated stale PID {pid})")
-                    freed = True
-        except Exception:
-            pass  # lsof unavailable — fall through to normal port-busy error
-        return freed
-
-    @staticmethod
-    def _port_in_use(host, port) -> bool:
-        """True if (host, port) cannot be bound because something already listens there."""
-        import errno
-
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            # Same option werkzeug sets, so TIME_WAIT leftovers don't count as busy
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                s.bind((host, port))
-            except OSError as e:
-                if e.errno == errno.EADDRINUSE:
-                    return True
-                raise  # any other bind problem is a real error, not a busy port
-        return False
-
-    def try_multiple_ports(self, ports=[8050, 8051, 8052], **kwargs):
-        """Run on the first free port. Only a port that is really in use is skipped;
-        any other startup failure is raised instead of being reported as busy."""
-        bind_host = "0.0.0.0" if kwargs.get("external_access") else kwargs.get("host", "localhost")
-        for port in ports:
-            if self._free_port_if_stale(port):
-                time.sleep(0.5)  # allow socket to leave TIME_WAIT after SIGTERM
-            if self._port_in_use(bind_host, port):
-                logger.warning(f"Port {port} is busy, trying next port...")
-                continue
-            try:
-                self.run(port=port, **kwargs)
-                break
-            except SystemExit:
-                # werkzeug prints the error and calls sys.exit(1) on bind failure. Only a
-                # port taken in the meantime is worth retrying; anything else is fatal.
-                if self._port_in_use(bind_host, port):
-                    logger.warning(f"Port {port} was taken during startup, trying next port...")
-                    continue
-                logger.error(f"Server failed to start on {bind_host}:{port} (see the error above)")
-                raise
-        else:
-            logger.error(f"No free port among {list(ports)}")
-
-    @staticmethod
-    def check_command_line_args():
-        """Check command line arguments for external access"""
-        return "--external" in sys.argv or "--remote" in sys.argv
+            self.connection_monitor.stop_monitoring()

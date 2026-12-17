@@ -55,5 +55,5 @@ install-hooks: ## Install the post-commit hook that rebuilds the SIF on main/dev
 	chmod +x scripts/git-hooks/post-commit
 	git config core.hooksPath scripts/git-hooks
 
-run-sif: ## Launch the app from clusterviz.sif via launch_sif.sh (binds what exists)
-	./launch_sif.sh $(ARGS)
+run-sif: ## Launch the app from the Apptainer image via launch_sif.sh (binds what exists)
+	CLUSTERVIZ_SIF=$(CURDIR)/$(SIF) ./cluster_visualization/scripts/launch_sif.sh $(ARGS)

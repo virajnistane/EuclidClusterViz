@@ -7,7 +7,7 @@
 ./setup_venv.sh
 ```
 
-**Remote Access**: The app assigns each user a personal port automatically. The exact `ssh -L` tunnel command is printed at startup. See [Quick Remote Access Setup](https://github.com/virajnistane/EuclidClusterViz/blob/main/README.md#quick-remote-access-setup).
+**Remote Access**: One `ssh` command, run on your own computer, opens the tunnel and starts the app; the app also prints it at startup. See [Quick Remote Access Setup](https://github.com/virajnistane/EuclidClusterViz/blob/main/README.md#quick-remote-access-setup).
 
 ## 🎯 Interactive Dash Application
 
@@ -20,7 +20,7 @@
 ./cluster_visualization/scripts/run_dash_app_venv.sh
 ```
 - 🆕 **Real-time interactive web application**
-- 🆕 **Auto-opens browser** at http://localhost:8050
+- 🆕 **Opens in your own browser** at http://localhost:8050
 - 🆕 **Manual render button** for performance control - select options then click "Render clusters" (later "Re-render · <algorithm>")
 - 🆕 **Apply filters** - filter changes take effect with one sticky "Apply filters" button, which re-sends only the cluster traces
 - 🆕 **Live algorithm switching** between PZWAV, AMICO, and "PZWAV and AMICO"

@@ -312,6 +312,5 @@ and caches live). For catalogs elsewhere, add their folder:
 `CLUSTERVIZ_BIND=/path/to/catalogs ./launch_sif.sh`.
 
 > **Security note:** the catalog path field can read any file your account can
-> read. That is fine for the default instance, which only you reach through your
-> SSH tunnel. If you start the app with `--external`, anyone who can reach the
-> port can use this field too.
+> read. That is fine because only you can reach your app: it listens on a private
+> socket in your own folder, not on a network port.
