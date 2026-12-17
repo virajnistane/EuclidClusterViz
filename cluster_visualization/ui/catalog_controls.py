@@ -413,7 +413,10 @@ class CatalogControls:
                                                     className="control-label",
                                                 ),
                                                 dbc.Input(
-                                                    id="catalog-name-input", type="text", size="sm"
+                                                    id="catalog-name-input",
+                                                    type="text",
+                                                    size="sm",
+                                                    placeholder="Default: file name",
                                                 ),
                                             ],
                                             width=4,

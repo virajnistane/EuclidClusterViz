@@ -424,8 +424,12 @@ class CatalogCallbacks:
             kind = kind if kind in CATALOG_KINDS else GALAXY
             row_styles = [None if kind in role.catalogs else HIDDEN for role in ROLES]
             match_style = SHOWN if kind == CLUSTER else HIDDEN
+            # Opening a catalog for editing sets the kind and reads the file, and Dash reports
+            # both in one call with the kind first: look at all triggers, not only the first
+            triggers = ctx.triggered_prop_ids
+            file_read = "catalog-table-store.data" in triggers
             if not store or index is None:
-                if ctx.triggered_id != "catalog-kind-radio":
+                if "catalog-kind-radio.value" not in triggers:
                     raise PreventUpdate
                 return (
                     *(dash.no_update,) * (2 * len(ROLES)),
@@ -463,7 +467,7 @@ class CatalogCallbacks:
 
             # Name and marker style only when a file is (re)read, not when switching tables.
             # A new catalog gets a colour and a shape no other catalog uses.
-            if ctx.triggered_id == "catalog-table-store":
+            if file_read:
                 if spec:
                     name, color = spec["name"], spec.get("color")
                     symbol, size = spec.get("symbol"), spec.get("size", DEFAULT_SIZE)
@@ -479,7 +483,7 @@ class CatalogCallbacks:
                     size = DEFAULT_SIZE
             else:
                 name = color = symbol = size = dash.no_update
-            if ctx.triggered_id == "catalog-table-store":
+            if file_read:
                 defaults = CatalogSpec("", "", {})
                 radius = (spec or {}).get("match_radius_arcmin", defaults.match_radius_arcmin)
                 dz = (spec or {}).get("match_dz", defaults.match_dz)
@@ -555,8 +559,12 @@ class CatalogCallbacks:
             columns = {
                 role.name: v for role, v in zip(ROLES, role_values) if v and role.name in kind_roles
             }
+            state = state or {}
+            # No name typed: keep the saved one, or use the file name for a new catalog
+            saved = state.get("spec") if state.get("mode") == "edit" else None
+            name = (name or "").strip() or (saved or {}).get("name") or file_stem(store["path"])
             spec = CatalogSpec(
-                name=(name or "").strip(),
+                name=name,
                 path=store["path"],
                 columns=columns,
                 hdu=table.hdu,
@@ -575,7 +583,6 @@ class CatalogCallbacks:
             if ctx.triggered_id == "catalog-check-button" or not result.ok:
                 return _feedback(result), no, no, no
 
-            state = state or {}
             try:
                 if state.get("mode") == "edit":
                     self.registry.update(state["id"], spec)

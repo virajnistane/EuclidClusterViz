@@ -210,6 +210,51 @@ class CatalogCallbackTest(unittest.TestCase):
         self.assertIsNone(roles["SPEC_Z"])  # the saved mapping, not the suggestion "Z"
         self.assertEqual(out[-5:-1], ("Mine", "#123456", "diamond", 7))
 
+    def test_edit_fills_name_and_style_when_the_kind_fired_too(self):
+        """Opening Edit sets the kind radio as well; Dash then lists it as first trigger"""
+        cid = self._add_ned("Mine")
+        state = {"mode": "edit", "id": cid, "spec": self.registry.get(cid).to_dict()}
+        store = _call(
+            self.fn["read_catalog_columns"], "catalog-modal-state.data", state, 0, None, state, self.ned
+        )[0]
+        triggers = ["catalog-kind-radio.value", "catalog-table-store.data", "catalog-hdu-dropdown.value"]
+        token = context_value.set(
+            AttributeDict(triggered_inputs=[{"prop_id": t, "value": 1} for t in triggers])
+        )
+        try:
+            out = self.fn["fill_catalog_mapping"](store, 0, "galaxy", state)
+        finally:
+            context_value.reset(token)
+        spec = self.registry.get(cid)
+        self.assertEqual(out[-5:-1], ("Mine", spec.color, spec.symbol, spec.size))
+
+    def test_empty_name_uses_the_default(self):
+        """Check and Save work without a typed name: file name, or the saved name on edit"""
+        store = _call(
+            self.fn["read_catalog_columns"],
+            "catalog-read-button.n_clicks",
+            1,
+            1,
+            None,
+            {"mode": "add"},
+            self.ned,
+        )[0]
+        roles = {"RA": "RA", "DEC": "DEC"}
+        feedback, *_ = self._save("catalog-check-button", store, roles, name=None)
+        self.assertIn("6 rows", str(feedback))
+        _, is_open, *_ = self._save("catalog-save-button", store, roles, name=" ")
+        self.assertFalse(is_open)
+        (spec,) = self.registry.list()
+        self.assertEqual(spec.name, cc.file_stem(self.ned))
+
+        spec.name = "Mine"
+        self.registry.update(spec.id, spec)
+        state = {"mode": "edit", "id": spec.id, "spec": self.registry.get(spec.id).to_dict()}
+        _, is_open, *_ = self._save("catalog-save-button", store, roles, name="", state=state)
+        self.assertFalse(is_open)
+        (spec,) = self.registry.list()
+        self.assertEqual((spec.name, spec.color, spec.symbol, spec.size), ("Mine", "#00aa00", "square", 10))
+
     def _save(
         self,
         trigger,
