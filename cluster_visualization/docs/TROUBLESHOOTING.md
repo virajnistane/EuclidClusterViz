@@ -192,14 +192,13 @@ so the JS bundle never executes and the viewer is never initialised.
 
 ---
 
-### Server log shows `[Aladin] Warning: Could not load cluster data` or CATRED entries are missing
+### Cluster or CATRED markers are missing in Aladin
 
-**Cause**: The `push_overlay_data` callback in `aladin_callbacks.py` caught an
-exception while building the overlay JSON.
+**Cause**: Aladin draws the markers of the standard map, within twice its view width.
+Layers hidden in the legend or not loaded there are missing in Aladin too.
 
-**Fix**: Check the server log for the full traceback printed after the warning.
-Common sub-causes: missing `SNR_CLUSTER` / `Z_CLUSTER` columns in the merged
-catalog, or the diskcache directory (`~/.cache/clusterviz_state`) not writable.
+**Fix**: Check the standard view first. If the markers are there, look for
+`[aladin-bridge]` lines in the server log and for errors in the browser console.
 
 ---
 

@@ -10,11 +10,11 @@ Key properties of the integration:
 - All Aladin interaction (initialization, catalog overlays, click handling) runs as **clientside JavaScript** inside Dash clientside callbacks; no round-trip to the Python server is required after the initial data push.
 - A skeleton loading animation covers the viewer while the sky tiles are loading.
 
-The implementation lives across two modules:
+The implementation lives across these modules:
 
 - `cluster_visualization/ui/aladin_view.py` — Dash layout component (`create_aladin_view`)
-- `cluster_visualization/callbacks/aladin_callbacks.py` — `AladinCallbacks` class (server-side overlay data push)
-- `cluster_visualization/callbacks/ui_callbacks.py` — clientside JS bridge (lazy-load, init, catalog overlays, click poll)
+- `cluster_visualization/ui/marker_style.js` — reads marker styles from the Plotly traces and draws them for Aladin
+- `cluster_visualization/callbacks/ui_callbacks.py` — clientside overlay builder and JS bridge (lazy-load, init, catalog overlays, click poll)
 
 ---
 
@@ -140,21 +140,9 @@ Set `color_tiles = /path/color_tiles` (the `--out` folder of `make_mer_color_til
 
 ## SNR and Redshift Filter Pass-Through
 
-The server-side callback `push_overlay_data` in `AladinCallbacks` respects the SNR and redshift sliders that are also used by the main Plotly view. It reads:
+The overlay is built in the browser from the figure's own traces, so it always holds the clusters drawn on the standard map. The SNR and redshift sliders act on that map (on **Apply filters**), and Aladin follows it.
 
-- `snr-range-slider-pzwav.value` (PZWAV algorithm) or `snr-range-slider-amico.value` (AMICO algorithm) — whichever matches the selected algorithm.
-- `redshift-range-slider.value` — applied to the `Z_CLUSTER` column.
-
-Filtering is applied after the 2×FOV spatial cut:
-
-```python
-snr_mask = (snr_sub >= snr_range[0]) & (snr_sub <= snr_range[1])
-z_mask   = (z_sub  >= redshift_range[0]) & (z_sub  <= redshift_range[1])
-```
-
-Only clusters that pass both filters are included in the `"clusters"` list pushed to `aladin-overlay-data-store`. This means the Aladin catalog overlay always reflects the same population shown in the Plotly view — slider values are read as they stand when the overlay refreshes. In the main plot, filter changes take effect only on **Apply filters**.
-
-The spatial 2×FOV pre-filter clips to a circle of radius `2 × FOV` around the viewport center using the helper `_filter_within_2fov_vectorized`, which avoids sending the entire catalog to the browser on large datasets.
+Only markers within a circle of radius `2 × FOV` around the viewport centre are passed to Aladin.
 
 ---
 
@@ -230,18 +218,30 @@ After init, `setupCatalogs(aladin)` is called. It:
 
 1. Calls `aladin.removeLayers()` to clear stale overlays from previous data pushes.
 2. Hides the skeleton overlay.
-3. Creates three `A.catalog()` objects: `PZWAV Clusters` (orange `×` markers), `AMICO Clusters` (orange `+` markers), and `CATRED` (cyan `○` markers).
-4. Sorts incoming cluster entries into PZWAV or AMICO buckets by inspecting `r.name.toUpperCase()` for the string `'AMICO'`.
-5. Adds sources and catalogs to Aladin in two `requestAnimationFrame` passes so that sky tile loading is not blocked by JS source insertion.
+3. Creates one `A.catalog()` per layer: PZWAV and AMICO clusters, unmerged clusters, CATRED, each galaxy catalog and its matches, members, and the selected cluster (on top).
+4. Gives each source a canvas drawn by `window.cvMarkerStyle.draw` (`ui/marker_style.js`).
 
-The data pushed to `aladin-overlay-data-store` has this shape:
+**Markers look the same in both views.** The Plotly trace (`trace.marker`) is the only place where size, colour and shape are defined; the overlay callback reads them point by point, including CL-tile colours and Kron-radius sizes. The white outline and the yellow halo near CATRED data are drawn into the cluster's own canvas, so they cannot be clicked separately. Traces hidden on the map are left out.
+
+**Live updates.** While Aladin is open, a change of the figure (a new colour or size, CATRED or members loaded, another selected cluster) redraws the markers without moving the Aladin view. The view is recentred only when the standard map's own view changes or Aladin is opened again.
+
+To add a marker symbol, add its shape to `trace()` in `ui/marker_style.js`; unknown symbols are drawn as circles.
+
+The data in `aladin-overlay-data-store` has this shape (`s` is the point's index in `styles`):
 
 ```json
 {
-    "clusters": [{"ra": 180.0, "dec": 0.0, "name": "PZWAV_0001", "SNR": 4.5, "Z": 0.3}],
-    "catred":   [{"ra": 180.1, "dec": 0.1, "name": "CATRED"}],
-    "viewport": {"ra": 180.0, "dec": 0.0, "fov": 0.5},
-    "survey":   "P/DSS2/color"
+    "layers": [{
+        "name": "AMICO Clusters",
+        "color": "tomato",
+        "styles": [{
+            "style": {"symbol": "cross-thin", "size": 10, "fill": null, "stroke": "tomato", "width": 2, "opacity": 1},
+            "under": []
+        }],
+        "pts": [{"ra": 180.0, "dec": 0.0, "name": "ID 12", "s": 0}]
+    }],
+    "viewport": {"ra": 180.0, "dec": 0.0, "fov": 0.25, "fov_w": 0.25, "fov_h": 0.2},
+    "survey":   "P/DESI-Legacy-Surveys/DR10/color"
 }
 ```
 
@@ -296,16 +296,6 @@ When the user clicks on a catalog source in Aladin, the `objectsSelected` event 
 
 **Symptom:** The sky view loads and shows imagery correctly, but no cluster or CATRED markers appear.
 
-**Cause:** The server-side `push_overlay_data` callback may not have fired, or it returned an empty `"clusters"` list.
+**Cause:** The overlay holds only what the standard map shows within 2 × the view width. Layers hidden in the legend, or data not loaded there, do not appear in Aladin either.
 
-**Diagnosis:** Check the Python server log for lines prefixed `[Aladin]`:
-
-```
-[Aladin] Viewport: RA=... Dec=... FOV=...
-[Aladin] Pushed N cluster entries (2×FOV filter)
-[Aladin] Pushed N CATRED entries (2×FOV filter)
-```
-
-If `N = 0`, the 2×FOV spatial filter excluded all sources. This can happen if the `viewport-cluster-count-store` RA/Dec ranges were stale or inverted. Pan/zoom slightly to re-trigger the viewport store, then switch to Aladin mode again.
-
-If the `[Aladin]` lines do not appear at all, `push_overlay_data` was not triggered. Verify that `view-mode-store` received the `'aladin'` value (check the browser Dash DevTools store inspector) and that the callback registered without errors at startup.
+**Diagnosis:** Switch to the standard view and check that the markers are there. If they are, look for `[aladin-bridge]` lines in the server log and for errors in the browser console: `window.cvMarkerStyle` must be defined (the script `ui/marker_style.js` is inlined into the page at startup; a warning is logged if it cannot be read).

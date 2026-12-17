@@ -26,6 +26,7 @@ from cluster_visualization.src.visualization import sky_overview as so
 
 PKG = Path(__file__).resolve().parents[1]
 MENU_JS = PKG / "ui" / "cluster_context_menu.js"
+STYLE_JS = PKG / "ui" / "marker_style.js"
 UI_CALLBACKS = PKG / "callbacks" / "ui_callbacks.py"
 
 
@@ -162,9 +163,10 @@ def _overlay_callback_js():
 
 
 JS_HARNESS = r"""
-const [menuPath, overlay] = process.argv.slice(-2);
+const [menuPath, stylePath, overlay] = process.argv.slice(-3);
 const api = require(menuPath);
-global.window = {dash_clientside: {no_update: 'NU'}, cvAladinCue: api.aladinCue};
+global.window = {dash_clientside: {no_update: 'NU'}, cvAladinCue: api.aladinCue,
+                 cvMarkerStyle: require(stylePath)};
 const gate = eval('(' + overlay + ')');
 function fig(xr, yr, data) { return {layout: {xaxis: {range: xr}, yaxis: {range: yr}}, data: data || []}; }
 const cluster = {name: 'Merged PZWAV (3 clusters)', x: [54.1, 54.12, 54.14], y: [-50.0, -50.01, -50.02],
@@ -193,7 +195,7 @@ class ContextMenuJSTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         out = subprocess.run(
-            ["node", "-e", JS_HARNESS, "--", str(MENU_JS), _overlay_callback_js()],
+            ["node", "-e", JS_HARNESS, "--", str(MENU_JS), str(STYLE_JS), _overlay_callback_js()],
             capture_output=True, text=True, timeout=60,
         )
         assert out.returncode == 0, out.stderr
@@ -228,7 +230,7 @@ class ContextMenuJSTest(unittest.TestCase):
         self.assertFalse(disabled)
         self.assertFalse(options[1]["disabled"])
         self.assertEqual(cls, "aladin-zoom-cue is-available")
-        self.assertEqual(len(overlay["clusters"]), 3)
+        self.assertEqual([len(layer["pts"]) for layer in overlay["layers"]], [3])
 
         disabled, options, _overlay, text, cls, style = self.r["wide"]
         self.assertTrue(disabled)

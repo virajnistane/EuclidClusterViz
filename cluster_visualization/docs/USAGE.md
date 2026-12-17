@@ -212,13 +212,11 @@ Once in Aladin mode, a survey dropdown (`aladin-survey-dropdown`) appears in the
 | 2MASS H | `P/2MASS/H` |
 | WISE W1 | `P/allWISE/color` |
 
-The survey value is read as a `State` by `push_overlay_data`, so it is captured on the next overlay refresh (mode switch, viewport change, or CATRED-ready event) rather than triggering an immediate reload by itself.
+A new survey is applied to the open Aladin view at once.
 
 **Step 4 — Apply SNR / redshift filters**
 
-The SNR range sliders (`snr-range-slider-pzwav`, `snr-range-slider-amico`) and the redshift range slider (`redshift-range-slider`) are wired as `State` inputs (not `Input` triggers) to the server-side `push_overlay_data` callback in `aladin_callbacks.py`. This means the overlay re-pushes whenever the mode switches to `"aladin"`, the viewport cluster count changes, or a CATRED render completes — and the current slider values are captured at that moment. Filters change the main plot only when you press **Apply filters**; to force an overlay refresh after applying, switch away from Aladin mode and back.
-
-Cluster entries in the overlay payload include `SNR` and `Z` fields so that the JS bridge can display them in a popup when a source is clicked.
+The Aladin markers are read from the standard map's figure, with the same size, colour and shape. Filters change that map only when you press **Apply filters**; an open Aladin view then updates by itself, without moving.
 
 **Step 5 — Click sources in Aladin to select/inspect them**
 

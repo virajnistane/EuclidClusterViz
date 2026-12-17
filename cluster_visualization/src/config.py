@@ -272,15 +272,23 @@ class Config:
                 if len(parsed_list) > 1 or (
                     len(parsed_list) == 1 and not parsed_list[0].endswith(".json")
                 ):
-                    # Create a temporary JSON file with the list
-                    import tempfile
+                    # Create a temporary JSON file with the list, in the user's private
+                    # folder: /tmp itself is shared, and a file there may belong to someone
+                    # else. The hash keeps sessions with different configs apart.
+                    import hashlib
                     import json
 
-                    temp_dir = tempfile.gettempdir()
-                    temp_file = os.path.join(temp_dir, f"{key}_temp.json")
+                    from cluster_visualization.utils.app_socket import private_folder
 
-                    with open(temp_file, "w") as f:
-                        json.dump(parsed_list, f, indent=2)
+                    content = json.dumps(parsed_list, indent=2)
+                    digest = hashlib.sha256(content.encode()).hexdigest()[:12]
+                    temp_file = os.path.join(private_folder(), f"{key}_{digest}.json")
+
+                    if not os.path.exists(temp_file):
+                        partial = f"{temp_file}.{os.getpid()}"
+                        with open(partial, "w") as f:
+                            f.write(content)
+                        os.replace(partial, temp_file)  # never visible half-written
 
                     files_list_dict[key] = temp_file
                     logger.debug(

@@ -121,6 +121,8 @@ esac
 #                checks that it belongs to the user.
 socket_dir="/tmp/clusterviz-$(id -un)"
 mkdir -p -m 700 "$socket_dir"
+# Temporary files go there too: names in /tmp itself can clash with other users' files
+export TMPDIR="$socket_dir"
 binds=("$socket_dir")
 for dir in /sps /cvmfs "$home_bind" ${config_file:+"$config_file"}; do
     [ -e "$dir" ] || continue

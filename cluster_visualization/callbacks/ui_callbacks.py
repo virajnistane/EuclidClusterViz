@@ -1925,22 +1925,19 @@ class UICallbacks:
                 var CUE_HIDDEN = [NO_UPDATE, 'aladin-zoom-cue', {display: 'none'}];
                 if (!figure || !figure.layout) return [true, NO_UPDATE, NO_UPDATE].concat(CUE_HIDDEN);
 
-                // Plotly 6 sends numpy arrays as typed binary ({dtype, bdata, shape});
-                // the figure held by Dash keeps that form, so decode before indexing
-                var TYPED = {f8: Float64Array, f4: Float32Array, i4: Int32Array, u4: Uint32Array,
-                             i2: Int16Array, u2: Uint16Array, i1: Int8Array, u1: Uint8Array,
-                             u1c: Uint8ClampedArray};
-                function arr(v) {
-                    if (v == null) return [];
-                    if (Array.isArray(v) || ArrayBuffer.isView(v)) return v;
-                    if (typeof v === 'object' && typeof v.bdata === 'string' && TYPED[v.dtype]) {
-                        var bin = atob(v.bdata);
-                        var bytes = new Uint8Array(bin.length);
-                        for (var b = 0; b < bin.length; b++) bytes[b] = bin.charCodeAt(b);
-                        return new TYPED[v.dtype](bytes.buffer);
-                    }
-                    return [];
+                // The figure alone changed (a render, a colour or size picked): that matters only
+                // to an open Aladin view, whose markers follow it
+                var ctx = window.dash_clientside.callback_context;
+                var triggered = (ctx && ctx.triggered) || [];
+                var figureOnly = triggered.length > 0 && triggered.every(function(t) {
+                    return t.prop_id === 'cluster-plot.figure';
+                });
+                if (figureOnly && viewMode !== 'aladin') {
+                    return [NO_UPDATE, NO_UPDATE, NO_UPDATE, NO_UPDATE, NO_UPDATE, NO_UPDATE];
                 }
+
+                var MS = window.cvMarkerStyle;  // ui/marker_style.js
+                var arr = MS.arr;
                 // 1-D customdata is the cluster ID (2-D customdata: no per-point ID)
                 function ids(v) {
                     var shape = (v && typeof v === 'object' && v.shape != null) ? String(v.shape) : '';
@@ -1981,21 +1978,52 @@ class UICallbacks:
                 var fov = Math.max(fovW, fovH);
                 var fov2 = fov * 2.0;
 
-                // Count clusters in viewport and collect all within 2×FOV for Aladin
-                var count = 0;
-                var clusterPts = [];  // {ra, dec, name}
-                var catredPts = [];
-                // Galaxy catalogs and their CATRED matches, one Aladin layer each (trace meta)
-                var galaxyLayers = {};
+                // Markers within 2×FOV, one Aladin layer per kind of marker in the figure's
+                // order. Styles come from the traces, so both views draw the same markers:
+                // {name, color, styles: [{style, under}], pts: [{ra, dec, name, s}]}, with s
+                // the point's index in styles.
+                var layers = [], layerByKey = {}, styleIndex = {};
+                // Yellow halo and white outline traces come just before their cluster trace,
+                // in its legend group: drawn under its markers, not as sources of their own
+                var pendingUnder = [];
+                function addMarkers(key, name, color, trace, label, under) {
+                    var xs = arr(trace.x), ys = arr(trace.y);
+                    var styleOf = MS.styler(trace.marker);
+                    var underOf = (under || []).map(function(t) { return MS.styler(t.marker); });
+                    for (var i = 0; i < xs.length; i++) {
+                        var ra = xs[i], dec = ys[i];
+                        if (ra == null || dec == null) continue;
+                        var dra = (ra - raCtr) * cosD, ddec = dec - decCtr;
+                        if (!(Math.sqrt(dra*dra + ddec*ddec) <= fov2)) continue;
+                        var style = styleOf(i);
+                        if (!(style.size > 0)) continue;
+                        var entry = {style: style, under: underOf.map(function(f) { return f(i); })};
+                        var layer = layerByKey[key];
+                        if (!layer) {
+                            layer = layerByKey[key] = {name: name, color: color || style.stroke,
+                                                       styles: [], pts: []};
+                            styleIndex[key] = {};
+                            layers.push(layer);
+                        }
+                        var styleKey = JSON.stringify(entry), s = styleIndex[key][styleKey];
+                        if (s == null) {
+                            s = styleIndex[key][styleKey] = layer.styles.length;
+                            layer.styles.push(entry);
+                        }
+                        layer.pts.push({ra: ra, dec: dec, name: label(i), s: s});
+                    }
+                }
                 var maskPolygons = [];  // [[ra,dec], ...] per polygon segment (kept for legacy)
                 var maskMocPixels = [];  // flat int array of HEALPix pixel IDs (order 14)
-                var membersPts = [];
 
                 (figure.data || []).forEach(function(trace) {
                     var name = (trace.name || '');
                     var isCatred = name.indexOf('CATRED') === 0;
                     var meta = trace.meta || {};
-                    if (meta.outline) return;  // white outline under cluster markers (map only)
+                    var hasMarkers = (!trace.type || trace.type.indexOf('scatter') === 0) &&
+                                     (!trace.mode || trace.mode.indexOf('markers') >= 0);
+                    var shown = hasMarkers && trace.visible !== false && trace.visible !== 'legendonly';
+                    if (meta.outline) { pendingUnder.push(trace); return; }
                     if (meta.links) return;  // cluster-catalog match lines (map only)
                     var isGalaxyCatalog = meta.kind === 'catalog' || meta.kind === 'catalog_match';
                     // Modal mask cutout traces carry a 'Cutout ' prefix (CUTOUT_MASK_PREFIX)
@@ -2005,56 +2033,39 @@ class UICallbacks:
                     var isCluster = !isCatred && !isMask && !isMembers && !isGalaxyCatalog && (
                         name.indexOf('Merged') >= 0 || name.indexOf('PZWAV') >= 0 || name.indexOf('AMICO') >= 0
                     );
-                    // Exclude glow halos (no cluster-count suffix and contain 'near CATRED')
-                    if (isCluster && name.indexOf('in CATRED region') >= 0) isCluster = false;
-                    if (isCluster && name.indexOf('near CATRED') >= 0 && name.indexOf(' clusters') < 0) isCluster = false;
+                    // Glow halos (no cluster-count suffix and contain 'near CATRED')
+                    if (isCluster && (name.indexOf('in CATRED region') >= 0 ||
+                            (name.indexOf('near CATRED') >= 0 && name.indexOf(' clusters') < 0))) {
+                        pendingUnder.push(trace);
+                        return;
+                    }
 
                     var xs = arr(trace.x);
                     var ys = arr(trace.y);
                     var texts = Array.isArray(trace.text) ? trace.text : [];
-                    var cids = isCluster ? ids(trace.customdata) : [];
+                    var textAt = function(i) { return typeof texts[i] === 'string' ? texts[i] : ''; };
 
                     if (isCluster) {
-                        for (var i = 0; i < xs.length; i++) {
-                            var ra = xs[i], dec = ys[i];
-                            if (ra == null || dec == null) continue;
-                            // Count clusters strictly in viewport
-                            if (ra >= raMin && ra <= raMax && dec >= decMin && dec <= decMax) count++;
-                            // Collect all within 2×FOV for Aladin overlay
-                            var dra = (ra - raCtr) * cosD;
-                            var ddec = dec - decCtr;
-                            if (Math.sqrt(dra*dra + ddec*ddec) <= fov2) {
-                                var lbl = (typeof texts[i] === 'string') ? texts[i]
-                                        : (cids[i] != null && isFinite(cids[i]) ? 'ID ' + Math.round(cids[i]) : '');
-                                clusterPts.push({ra: ra, dec: dec, name: lbl});
-                            }
-                        }
-                    } else if (isCatred) {
-                        for (var i = 0; i < xs.length; i++) {
-                            var ra = xs[i], dec = ys[i];
-                            if (ra == null || dec == null) continue;
-                            var dra = (ra - raCtr) * cosD;
-                            var ddec = dec - decCtr;
-                            if (Math.sqrt(dra*dra + ddec*ddec) <= fov2) {
-                                catredPts.push({ra: ra, dec: dec, name: 'CATRED'});
-                            }
-                        }
-                    } else if (isGalaxyCatalog) {
-                        var layerKey = meta.kind + ':' + meta.catalog_id;
-                        var layer = galaxyLayers[layerKey] || (galaxyLayers[layerKey] = {
-                            name: meta.label || name, color: meta.color || '#ff8800',
-                            symbol: meta.symbol || 'diamond', size: meta.size || 7,
-                            opacity: meta.opacity != null ? meta.opacity : 1, pts: []
+                        var under = pendingUnder.filter(function(t) {
+                            return t.legendgroup === trace.legendgroup;
                         });
-                        for (var i = 0; i < xs.length; i++) {
-                            var ra = xs[i], dec = ys[i];
-                            if (ra == null || dec == null) continue;
-                            var dra = (ra - raCtr) * cosD;
-                            var ddec = dec - decCtr;
-                            if (Math.sqrt(dra*dra + ddec*ddec) <= fov2) {
-                                layer.pts.push({ra: ra, dec: dec, name: layer.name});
-                            }
-                        }
+                        pendingUnder = [];
+                        if (!shown) return;
+                        var cids = ids(trace.customdata);
+                        // Markers carry only the cluster ID: the algorithm is in the trace name
+                        var kind = name.indexOf('AMICO') >= 0 ? 'AMICO'
+                                 : (name.indexOf('PZWAV') >= 0 ? 'PZWAV' : 'Merged');
+                        var layerName = name.indexOf('Unmerged') >= 0 ? kind + ' Unmerged' : kind + ' Clusters';
+                        addMarkers('cluster:' + layerName, layerName, null, trace, function(i) {
+                            return textAt(i) || (cids[i] != null && isFinite(cids[i])
+                                                 ? 'ID ' + Math.round(cids[i]) : '');
+                        }, under);
+                    } else if (isCatred) {
+                        if (shown) addMarkers('catred', 'CATRED', null, trace, function() { return 'CATRED'; });
+                    } else if (isGalaxyCatalog) {
+                        var label = meta.label || name;
+                        if (shown) addMarkers(meta.kind + ':' + meta.catalog_id, label, meta.color, trace,
+                                              function() { return label; });
                     } else if (isMask) {
                         // Split null-separated polygon segments
                         var poly = [];
@@ -2077,18 +2088,17 @@ class UICallbacks:
                             });
                         }
                     } else if (isMembers) {
-                        for (var i = 0; i < xs.length; i++) {
-                            var ra = xs[i], dec = ys[i];
-                            if (ra == null || dec == null) continue;
-                            var dra = (ra - raCtr) * cosD;
-                            var ddec = dec - decCtr;
-                            if (Math.sqrt(dra*dra + ddec*ddec) <= fov2) {
-                                var lbl = (typeof texts[i] === 'string') ? texts[i] : '';
-                                membersPts.push({ra: ra, dec: dec, name: lbl});
-                            }
-                        }
+                        if (shown) addMarkers('members', 'Members', null, trace,
+                                              function(i) { return textAt(i) || 'Member'; });
+                    } else if (name === '__selected_cluster__') {
+                        if (shown) addMarkers('selected', 'Selected cluster', null, trace, textAt);
                     }
                 });
+                // The selected cluster's square stays on top
+                if (layerByKey.selected) {
+                    layers.splice(layers.indexOf(layerByKey.selected), 1);
+                    layers.push(layerByKey.selected);
+                }
 
                 // Aladin opens on the map's own centre and width, so any view narrow enough
                 // works, with or without clusters in it (cue helper: ui/cluster_context_menu.js)
@@ -2108,13 +2118,10 @@ class UICallbacks:
 
                 // Build overlay for Aladin (pre-computed, no server needed)
                 var overlayData = {
-                    clusters: clusterPts,
-                    catred: catredPts,
-                    galaxy_catalogs: Object.keys(galaxyLayers).map(function(k) { return galaxyLayers[k]; }),
+                    layers: layers,
                     mask_polygons: maskPolygons,
                     mask_moc_pixels: maskMocPixels,
                     mask_hips_path: maskHipsPath || null,
-                    members: membersPts,
                     viewport: {ra: raCtr, dec: decCtr, fov: fov, fov_w: fovW, fov_h: fovH},
                     survey: survey || 'P/DESI-Legacy-Surveys/DR10/color'
                 };
@@ -2129,9 +2136,9 @@ class UICallbacks:
              Output("aladin-zoom-cue", "className"),
              Output("aladin-zoom-cue", "style")],
             [Input("cluster-plot", "relayoutData"),
-             Input("view-mode-store", "data")],
-            [State("cluster-plot", "figure"),
-             State("aladin-survey-dropdown", "value"),
+             Input("view-mode-store", "data"),
+             Input("cluster-plot", "figure")],
+            [State("aladin-survey-dropdown", "value"),
              State("mask-hips-path-store", "data"),
              State("sky-view-settings", "data")],
             prevent_initial_call=False,
@@ -2304,6 +2311,9 @@ class UICallbacks:
                 }
 
                 function doAladinInit(data) {
+                    // Markers are drawn from the latest data, also when it arrives while the
+                    // viewer is still starting
+                    window._aladinLatest = data;
                     var vp  = data.viewport || {};
                     var ra  = vp.ra  != null ? vp.ra  : 180.0;
                     var dec = vp.dec != null ? vp.dec : 0.0;
@@ -2324,6 +2334,7 @@ class UICallbacks:
                     }
 
                     function setupCatalogs(aladin) {
+                        var data = window._aladinLatest;
                         // Overlay registry: track references for explicit removal
                         window._aladinOverlays = window._aladinOverlays || {
                             maskHips: null, maskMoc: null, catalogs: []
@@ -2369,126 +2380,55 @@ class UICallbacks:
                             } catch(e) { console.warn('[Aladin] MOC mask overlay failed:', e); }
                         }
 
-                        // Build source arrays
-                        var pzwavSrcs = [], amicoSrcs = [];
-                        (data.clusters || []).forEach(function(r) {
-                            var name = (r.name || '').toUpperCase();
-                            var src = A.source(r.ra, r.dec, {name: r.name || ''});
-                            if (name.indexOf('AMICO') >= 0) { amicoSrcs.push(src); }
-                            else { pzwavSrcs.push(src); }
-                        });
-                        var catredSrcs = (data.catred || []).map(function(r) {
-                            return A.source(r.ra, r.dec, {name: r.name || 'CATRED'});
-                        });
-                        var membersSrcs = (data.members || []).map(function(r) {
-                            return A.source(r.ra, r.dec, {name: r.name || 'Member'});
-                        });
-
-                        // Only add catalogs that have data (avoids empty entries in stack)
-                        if (pzwavSrcs.length) {
-                            var pzwavCat = A.catalog({name: 'PZWAV Clusters', color: '#ff6600', shape: 'x', sourceSize: 14});
-                            pzwavCat.addSources(pzwavSrcs);
-                            aladin.addCatalog(pzwavCat);
-                            reg.catalogs.push(pzwavCat);
-                        }
-                        if (amicoSrcs.length) {
-                            var amicoCat = A.catalog({name: 'AMICO Clusters', color: '#ff6600', shape: 'cross', sourceSize: 14});
-                            amicoCat.addSources(amicoSrcs);
-                            aladin.addCatalog(amicoCat);
-                            reg.catalogs.push(amicoCat);
-                        }
-                        if (catredSrcs.length) {
-                            var catredCat = A.catalog({name: 'CATRED', color: '#00ffff', shape: 'circle', sourceSize: 8});
-                            catredCat.addSources(catredSrcs);
-                            aladin.addCatalog(catredCat);
-                            reg.catalogs.push(catredCat);
-                        }
-                        // Galaxy catalog markers drawn as on the sky map (catalog_traces.marker_style):
-                        // same Plotly shape, size and colour; filled shapes get a black edge,
-                        // open ("-open") shapes are outlines in the colour
-                        var markerCanvas = function(symbol, size, color, opacity) {
-                            var open = /-open$/.test(symbol);
-                            var base = symbol.replace(/-open$/, '');
-                            var r = size / 2;
-                            var dim = Math.ceil(2 * r * 1.4 + 4);
-                            var canvas = document.createElement('canvas');
-                            canvas.width = canvas.height = dim;
-                            var ctx = canvas.getContext('2d'), m = dim / 2;
-                            ctx.globalAlpha = opacity;
-                            var poly = function(pts) {
-                                ctx.beginPath();
-                                pts.forEach(function(p, i) {
-                                    if (i) { ctx.lineTo(m + p[0], m + p[1]); } else { ctx.moveTo(m + p[0], m + p[1]); }
-                                });
-                                ctx.closePath();
-                            };
-                            var ring = function(outer, inner, n) {  // star (inner < outer) or polygon
-                                var pts = [];
-                                for (var i = 0; i < 2 * n; i++) {
-                                    var a = -Math.PI / 2 + i * Math.PI / n, rr = (i % 2) ? inner : outer;
-                                    pts.push([rr * Math.cos(a), rr * Math.sin(a)]);
-                                }
-                                return pts;
-                            };
-                            var rc = r * 0.4, rp = r * 1.2, t = r * 2 / Math.sqrt(3);
-                            var plus = [[rp, rc], [rc, rc], [rc, rp], [-rc, rp], [-rc, rc], [-rp, rc],
-                                        [-rp, -rc], [-rc, -rc], [-rc, -rp], [rc, -rp], [rc, -rc], [rp, -rc]];
-                            if (base === 'circle') { ctx.beginPath(); ctx.arc(m, m, r, 0, 2 * Math.PI); }
-                            else if (base === 'square') { poly([[-r, -r], [r, -r], [r, r], [-r, r]]); }
-                            else if (base === 'triangle-up') { poly([[-t, r / 2], [t, r / 2], [0, -r]]); }
-                            else if (base === 'triangle-down') { poly([[-t, -r / 2], [t, -r / 2], [0, r]]); }
-                            else if (base === 'star') { poly(ring(r * 1.3, r * 0.52, 5)); }
-                            else if (base === 'hexagon') { var h = r * 1.05; poly(ring(h, h, 3)); }
-                            else if (base === 'cross') { poly(plus); }
-                            else if (base === 'x') {
-                                poly(plus.map(function(p) { return [(p[0] - p[1]) / Math.SQRT2, (p[0] + p[1]) / Math.SQRT2]; }));
-                            }
-                            else { var d = r * 1.3; poly([[0, -d], [d, 0], [0, d], [-d, 0]]); }  // diamond
-                            if (open) {
-                                ctx.lineWidth = 1.5; ctx.strokeStyle = color; ctx.stroke();
-                            } else {
-                                ctx.fillStyle = color; ctx.fill();
-                                ctx.lineWidth = 1; ctx.strokeStyle = 'black'; ctx.stroke();
-                            }
-                            return canvas;
-                        };
-                        (data.galaxy_catalogs || []).forEach(function(layer) {
-                            if (!layer.pts || !layer.pts.length) return;
-                            var shape = markerCanvas(layer.symbol, layer.size, layer.color,
-                                                     layer.opacity != null ? layer.opacity : 1);
-                            var cat = A.catalog({name: layer.name, color: layer.color, shape: shape,
-                                                 sourceSize: shape.width});
-                            cat.addSources(layer.pts.map(function(r) {
-                                return A.source(r.ra, r.dec, {name: r.name});
+                        // One catalog per marker layer, drawn as on the standard map: each
+                        // source gets the canvas of its own style (ui/marker_style.js)
+                        (data.layers || []).forEach(function(layer) {
+                            var canvases = layer.styles.map(function(e) {
+                                return window.cvMarkerStyle.draw(e.style, e.under);
+                            });
+                            var widest = canvases.reduce(function(w, c) { return Math.max(w, c.width); }, 0);
+                            var cat = A.catalog({name: layer.name, color: layer.color, sourceSize: widest,
+                                                 shape: function(source) { return source.cvCanvas; }});
+                            cat.addSources(layer.pts.map(function(p) {
+                                var src = A.source(p.ra, p.dec, {name: p.name || ''});
+                                src.cvCanvas = canvases[p.s];
+                                return src;
                             }));
                             aladin.addCatalog(cat);
                             reg.catalogs.push(cat);
                         });
-                        if (membersSrcs.length) {
-                            var membersCat = A.catalog({name: 'Members', color: '#FFD700', shape: 'rhomb', sourceSize: 10});
-                            membersCat.addSources(membersSrcs);
-                            aladin.addCatalog(membersCat);
-                            reg.catalogs.push(membersCat);
-                        }
                     }
 
                     var doInit = function() {
-                        // Dedup: skip re-render if viewport+survey unchanged (double-fire guard)
-                        var fp = ra.toFixed(4) + ',' + dec.toFixed(4) + ',' + fov.toFixed(4) + ',' + survey;
+                        // The view moves only when the map's own view changed; markers are
+                        // redrawn when they changed too, so a new colour, size or catalog shows
+                        // at once without moving the Aladin view. Neither changed: double fire.
+                        var fp = [vp.ra, vp.dec, vp.fov_w, vp.fov_h].map(function(v) {
+                            return Number(v).toFixed(4);
+                        }).join(',');
+                        var moc = data.mask_moc_pixels || [];
+                        var markersFp = JSON.stringify([data.layers, data.mask_hips_path,
+                                                        moc.length, moc[0], moc[moc.length - 1]]);
+                        var sameView = fp === window._aladinLastFp;
                         dbg('doInit fp=' + fp + ' lastFp=' + (window._aladinLastFp||'null') + ' hasInstance=' + !!window._aladinInstance);
-                        if (fp === window._aladinLastFp) {
-                            dbg('DEDUP SKIP: fp unchanged');
+                        if (sameView && markersFp === window._aladinLastMarkers) {
+                            dbg('DEDUP SKIP: view and markers unchanged');
                             return;
                         }
                         window._aladinLastFp = fp;
+                        window._aladinLastMarkers = markersFp;
 
                         if (window._aladinInstance) {
-                            dbg('re-using existing instance: gotoRaDec+setupCatalogs');
-                            window._aladinInstance.gotoRaDec(ra, dec);
-                            window._aladinInstance.setFov(fov);
-                            window._aladinInstance.setImageSurvey(surveyLayer());
+                            dbg('re-using existing instance: ' + (sameView ? 'markers only' : 'gotoRaDec+setupCatalogs'));
+                            if (!sameView) {
+                                window._aladinInstance.gotoRaDec(ra, dec);
+                                window._aladinInstance.setFov(fov);
+                                window._aladinInstance.setImageSurvey(surveyLayer());
+                            }
                             clearTimeout(window._setupCatalogsTimer);
                             window._setupCatalogsTimer = setTimeout(function() { setupCatalogs(window._aladinInstance); }, 50);
+                        } else if (sameView) {
+                            dbg('viewer still starting: it will draw the latest markers');
                         } else {
                             dbg('first init: waiting for #aladin-div to be sized');
                             // Wait for #aladin-div to be visible and sized before init

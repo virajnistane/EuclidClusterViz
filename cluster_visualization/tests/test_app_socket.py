@@ -1,6 +1,7 @@
 """The app's Unix socket: private folder, replacing an earlier instance, serving Dash on it."""
 
 import http.client
+import json
 import os
 import pwd
 import shutil
@@ -14,6 +15,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cluster_visualization.src.config import Config
 from cluster_visualization.utils import app_socket
 from cluster_visualization.utils.app_socket import AppSocketError, is_listening, prepare_socket
 
@@ -154,6 +156,26 @@ class AppSocketTest(unittest.TestCase):
         self.assertIsNotNone(first.wait(timeout=5))
         self.assertIsNone(second.poll())
         self.assertEqual(self.get("/_dash-layout")[0], 200)
+
+    def test_detintile_list_is_written_to_the_private_folder(self):
+        """Not to a fixed name in the shared /tmp, where another user may own the file"""
+
+        def list_file(*xml_files):
+            ini = os.path.join(self.root, "config.ini")
+            Path(ini).write_text(f"[files]\ndetintile_pzwav_list = {list(xml_files)}\n")
+            config = Config.__new__(Config)
+            config._load_config(ini)
+            config._expand_path = lambda path: path
+            return config.get_detintile_list_files("PZWAV")["detintile_pzwav_list"]
+
+        with patch.object(app_socket, "socket_path", return_value=self.path):
+            first = list_file("/data/a.xml", "/data/b.xml")
+            other = list_file("/data/c.xml", "/data/d.xml")
+            self.assertEqual(list_file("/data/a.xml", "/data/b.xml"), first)
+        self.assertEqual(os.path.dirname(first), self.folder)
+        self.assertNotEqual(first, other)
+        self.assertEqual(json.loads(Path(first).read_text()), ["/data/a.xml", "/data/b.xml"])
+        self.assertEqual(len(os.listdir(self.folder)), 2)
 
 
 if __name__ == "__main__":

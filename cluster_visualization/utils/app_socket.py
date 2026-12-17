@@ -38,6 +38,13 @@ def socket_path() -> str:
     return f"/tmp/clusterviz-{username()}/app.sock"
 
 
+def private_folder() -> str:
+    """The user's own folder in /tmp (created if needed), also used for temporary files."""
+    folder = os.path.dirname(socket_path())
+    _prepare_folder(folder)
+    return folder
+
+
 def is_listening(path: str) -> bool:
     """True if a server accepts connections on the socket."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:

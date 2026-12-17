@@ -175,7 +175,6 @@ logger.debug("Visualization modules loaded")
 
 # Import callback modules
 sys.path.append(os.path.dirname(os.path.dirname(__file__)))
-from callbacks.aladin_callbacks import AladinCallbacks
 from callbacks.browse_callbacks import BrowseCallbacks
 from callbacks.catalog_callbacks import CatalogCallbacks
 from callbacks.catred_callbacks import CATREDCallbacks
@@ -257,6 +256,10 @@ class ClusterVisualizationApp:
         # cluster, Aladin zoom cue) are inlined into the page; this works however the app
         # is started, unlike an assets/ folder found from the module name
         custom_css = self._read_ui_file(css_path, "custom CSS")
+        marker_js = self._read_ui_file(
+            os.path.join(os.path.dirname(css_path), "marker_style.js"),
+            "marker style script",
+        )
         context_js = self._read_ui_file(
             os.path.join(os.path.dirname(css_path), "cluster_context_menu.js"),
             "right-click menu script",
@@ -283,6 +286,9 @@ class ClusterVisualizationApp:
                     {{%config%}}
                     {{%scripts%}}
                     {{%renderer%}}
+                    <script>
+                    {marker_js}
+                    </script>
                     <script>
                     {context_js}
                     </script>
@@ -394,13 +400,6 @@ class ClusterVisualizationApp:
                 trace_creator=self.trace_creator,
                 figure_manager=self.figure_manager,
                 richcl_maglim_handler=richcl_maglim_handler,
-            )
-
-            # Aladin Lite overlay callbacks
-            self.aladin_callbacks = AladinCallbacks(
-                app=self.app,
-                data_loader=self.data_loader,
-                catred_handler=self.catred_handler,
             )
 
             # Globe overview (HEALPix density + CL-tile outlines)

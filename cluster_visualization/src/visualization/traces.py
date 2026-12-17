@@ -579,6 +579,8 @@ class TraceCreator:
                         marker=dict(
                             size=marker.size,
                             symbol=symbol,
+                            # Plotly draws open symbols in marker.color, thin ones in line.color
+                            color=cls.OUTLINE_COLOR,
                             line=dict(width=cls.OUTLINE_WIDTH, color=cls.OUTLINE_COLOR),
                         ),
                         name=cls.OUTLINE_NAME,
@@ -1182,7 +1184,7 @@ class TraceCreator:
 
         # catred_handler.current_catred_data is intentionally NOT overwritten here.
         # It holds the viewport-clipped flat dict set by _clip_to_viewport() in the
-        # load path, which is the format expected by aladin_callbacks for Aladin push.
+        # load path.
 
         # NOTE: diskcache persistence moved to create_traces() so both tile
         # and box traces are captured in a single write after both methods run.
@@ -2275,6 +2277,7 @@ class TraceCreator:
                 marker=dict(
                     size=10,
                     symbol=symbol,
+                    color=tile_color,  # open symbols ignore line.color
                     line=dict(width=2, color=tile_color),
                 ),
                 name=f"{tile_algorithm} Unmerged-Tile {tileid}",
