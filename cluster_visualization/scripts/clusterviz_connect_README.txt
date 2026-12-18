@@ -5,9 +5,15 @@ You need a login on the cluster (cca.in2p3.fr). Nothing else has to be installed
 
 macOS
   1. Double-click ClusterViz.command.
-  2. The first time, macOS may say that it cannot check the file. Close the message, open
-     System Settings > Privacy & Security, scroll down, click "Open Anyway", and
-     double-click the file again.
+  2. The first time, macOS says "ClusterViz.command" Not Opened, because the file was
+     downloaded and is not registered with Apple. To allow it, once:
+       - Click "Done" (not "Move to Bin").
+       - Open System Settings > Privacy & Security, scroll down to the message about
+         ClusterViz.command and click "Open Anyway". Confirm with your Mac password.
+     Or, in a terminal in this folder:
+       xattr -d com.apple.quarantine ClusterViz.command
+     and double-click the file again.
+  Or, without clicking, in a terminal in this folder:  bash clusterviz_connect.sh
 
 Linux
   1. Open a terminal in this folder and run once:

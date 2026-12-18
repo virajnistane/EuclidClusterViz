@@ -66,5 +66,5 @@ connect-pack: ## Pack the clickable connect script for users into dist/EuclidClu
 	cp $(SCRIPTS)/clusterviz_connect.sh dist/ClusterViz/clusterviz_connect.sh
 	cp $(SCRIPTS)/clusterviz_connect_README.txt dist/ClusterViz/README.txt
 	chmod 755 dist/ClusterViz/ClusterViz.command dist/ClusterViz/clusterviz_connect.sh
-	tar -czf dist/EuclidClusterViz.tar.gz --owner=0 --group=0 --numeric-owner -C dist ClusterViz
+	tar -czf dist/EuclidClusterViz.tar.gz --owner=0 --group=0 --numeric-owner -C dist/ClusterViz ClusterViz.command clusterviz_connect.sh README.txt
 	rm -rf dist/ClusterViz
