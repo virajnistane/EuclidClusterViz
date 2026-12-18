@@ -196,6 +196,7 @@ class BrowseCallbackTest(unittest.TestCase):
             state=None,
             page_size=self.PAGE,
             matching=False,
+            selected=None,
         )
         args.update(kw)
         triggers = [trigger] if isinstance(trigger, str) else trigger
@@ -205,6 +206,7 @@ class BrowseCallbackTest(unittest.TestCase):
                 args["enabled"], args["meta"], args["sort_by"], args["page_current"],
                 args["active_cell"], args["prev"], args["next"], args["key"], args["applied"],
                 args["selection"], args["algorithm"], args["state"], args["page_size"], args["matching"],
+                args["selected"],
                 *([None] * len(FILTER_KEYS)),
             )
         names = ["data", "columns", "page_count", "page", "style", "active_cell", "summary", "state", "focus"]
@@ -237,6 +239,28 @@ class BrowseCallbackTest(unittest.TestCase):
         self.assertIn("ts", out["focus"])
         self.assertEqual(out["style"][0]["if"], {"row_index": 0})
         self.assertEqual(out["summary"], "12 clusters · sorted by SNR_CLUSTER ↓ · 1 / 12")
+
+    def test_switch_on_keeps_the_selected_cluster(self):
+        target = self.snr_desc[7]
+        record = {
+            "ID_UNIQUE_CLUSTER": BASE_ID + target,
+            "RIGHT_ASCENSION_CLUSTER": float(self.merged["RIGHT_ASCENSION_CLUSTER"][target]),
+            "DECLINATION_CLUSTER": float(self.merged["DECLINATION_CLUSTER"][target]),
+        }
+        out = self.call("browse-mode-switch.value", selected=record)
+        self.assertEqual((out["page"], out["state"]["id"]), (1, BASE_ID + target))
+        self.assertEqual(out["style"][0]["if"], {"row_index": 2})
+        self.assertIs(out["focus"], no_update)
+
+        # Not listed, or the same ID in another catalog: no row, but not deselected either
+        for other in (
+            dict(record, ID_UNIQUE_CLUSTER=BASE_ID + 999),
+            dict(record, DECLINATION_CLUSTER=12.0),
+        ):
+            out = self.call("browse-mode-switch.value", selected=other)
+            self.assertEqual((out["page"], out["state"], out["style"]), (0, None, []))
+            self.assertEqual(len(out["data"]), 5)
+            self.assertIs(out["focus"], no_update)
 
     def test_active_cell_selects_global_index(self):
         target = self.snr_desc[7]

@@ -238,6 +238,22 @@ class BrowseCallbacks:
         hits = np.flatnonzero(order == rows[0])
         return int(hits[0]) if len(hits) else None
 
+    @classmethod
+    def _position_of_record(cls, table, order, record):
+        """Position of a selected cluster's catalog record in ``order``, or None. The sky
+        position must match too: another algorithm's catalog can reuse the ID."""
+        index = cls._position_of(table, order, record.get("ID_UNIQUE_CLUSTER"))
+        if index is None:
+            return None
+        row = order[index]
+        for column, field in (
+            ("ra", "RIGHT_ASCENSION_CLUSTER"), ("dec", "DECLINATION_CLUSTER"),
+        ):
+            value = record.get(field)
+            if value is None or not abs(float(value) - table[column][row]) < 1e-4:
+                return None
+        return index
+
     @staticmethod
     def _format_row(table, row, position):
         """Row dict for catalog row ``row`` shown at 1-based ``position``."""
@@ -342,6 +358,7 @@ class BrowseCallbacks:
     def browse_response(
         self, triggered, meta, sort_by, page_current, active_cell, key_data,
         applied, live, algorithm_dropdown, cursor_state, page_size, plot_selection=None,
+        selected_record=None,
     ):
         """Outputs of update_browse_table for the switch already on.
 
@@ -414,11 +431,17 @@ class BrowseCallbacks:
             page = index // page_size
             focus = True
         elif "browse-mode-switch.value" in triggered:
-            # Browse just turned on: start at the first row and zoom to it
-            index = 0 if n else None
-            page = 0
-            if index is not None:
-                focus = True
+            if selected_record:
+                # Keep the selected cluster, listed or not: no focus, which would select
+                # another one or move the map
+                index = self._position_of_record(table, order, selected_record)
+                page = index // page_size if index is not None else 0
+            else:
+                # Nothing selected: start at the first row and zoom to it
+                index = 0 if n else None
+                page = 0
+                if index is not None:
+                    focus = True
         elif "browse-table.page_current" in triggered:
             page = min(max(page, 0), page_count - 1)
         elif (index is None and not (cursor_state or {}).get("id")
@@ -475,6 +498,8 @@ class BrowseCallbacks:
                 State("browse-state-store", "data"),
                 State("browse-table", "page_size"),
                 State("matching-clusters-switch", "value"),
+                # State, not Input: the table itself changes the selection
+                State("selected-cluster-merged-record", "data"),
                 *FILTER_STATES,
             ],
             prevent_initial_call=True,
@@ -482,7 +507,7 @@ class BrowseCallbacks:
         def update_browse_table(
             enabled, meta, sort_by, page_current, active_cell, _prev, _next, key_data,
             applied, plot_selection, algorithm_dropdown, cursor_state, page_size,
-            matching_clusters,
+            matching_clusters, selected_record,
             *filter_values,
         ):
             if not enabled:
@@ -493,6 +518,7 @@ class BrowseCallbacks:
             return self.browse_response(
                 triggered, meta, sort_by, page_current, active_cell, key_data,
                 applied, live, algorithm_dropdown, cursor_state, page_size, plot_selection,
+                selected_record,
             )
 
 
