@@ -4,7 +4,7 @@
 
 The MER (Multi-Epoch Reconstruction) CATRED (Reduced Catalog) data product covers large sky regions and can contain millions of photometric sources per tile. Rendering the full catalog in a Plotly figure causes severe browser slowdowns: large JSON payloads, long serialization times, and sluggish pan/zoom interactions.
 
-To address this, ClusterViz clips CATRED source rendering to the **current map viewport** — only sources from tiles that intersect the visible RA/Dec window are loaded and sent to the browser. Combined with a diskcache layer for catalog metadata, subsequent re-renders after the initial load are substantially faster.
+To address this, EuclidClusterViz clips CATRED source rendering to the **current map viewport** — only sources from tiles that intersect the visible RA/Dec window are loaded and sent to the browser. Combined with a diskcache layer for catalog metadata, subsequent re-renders after the initial load are substantially faster.
 
 ---
 

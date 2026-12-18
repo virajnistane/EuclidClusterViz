@@ -151,7 +151,7 @@ for DR1: 8 CPUs, 24 GB memory, Java heap 16 GB, time limit 4 days. Example job s
 #SBATCH --output=slurm_logs/color_hips_%j.log
 #SBATCH --error=slurm_logs/color_hips_%j.err
 set -euo pipefail
-cd /path/to/ClusterViz/cluster_visualization/scripts
+cd /path/to/EuclidClusterViz/cluster_visualization/scripts
 python generate_color_hips.py --input /path/color_tiles_pieces --preset nisp \
     --output /path/hips_rgb --aladin-jar AladinBeta.jar --xmx 16g \
     --batch-size "$BATCH_SIZE" --batch "$BATCH"

@@ -54,7 +54,7 @@ Launches re-sync `.venv` automatically when `uv.lock` or `pyproject.toml`
 changed (`setup_venv.sh --if-stale`). If packages are still missing:
 
 ```bash
-cd ~/ClusterViz
+cd ~/EuclidClusterViz
 ./setup_venv.sh              # update .venv
 ./setup_venv.sh --recreate   # or: make rebuild — delete .venv and rebuild it
 ```
@@ -242,7 +242,7 @@ to ensure `current_catred_data` is populated.
 
 ### Mosaic not loading after upgrade — `local_fits` default fails silently
 
-**Symptom**: After upgrading ClusterViz the mosaic panel stays empty or the server
+**Symptom**: After upgrading EuclidClusterViz the mosaic panel stays empty or the server
 log shows `[ERROR] paths.mosaic_dir is not configured` / `Warning: No mosaic FITS
 file found for MER tile <id>`.
 

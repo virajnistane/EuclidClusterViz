@@ -59,7 +59,7 @@ class ConnectScriptTest(unittest.TestCase):
     def test_window_waits_only_when_clicked(self):
         self.assertNotIn("Press Enter", self.run_script(typed="alice\n").stderr)
         # bash shows a read prompt only on a terminal: look at what is read instead
-        command = self.home / "ClusterViz.command"
+        command = self.home / "EuclidClusterViz.command"
         shutil.copy(self.script, command)
         (self.home / "bin" / "ssh").write_text("#!/bin/bash\necho 'no route'; exit 255\n")
         for kw in ({"script": command}, {"CLUSTERVIZ_CLICKED": "1"}):

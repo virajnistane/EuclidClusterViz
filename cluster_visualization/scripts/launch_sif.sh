@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Launch ClusterViz from the Apptainer image (euclid_cluster_viz.sif).
+# Launch EuclidClusterViz from the Apptainer image (euclid_cluster_viz.sif).
 #
 # Standalone: copy this file next to euclid_cluster_viz.sif and run it from anywhere; the
 # repository is not needed. Build the image with "make sif".
@@ -143,5 +143,5 @@ bind_list="$(IFS=,; echo "${binds[*]}")"
 # The app prints this in its "run this on your own computer" command
 export CLUSTERVIZ_LAUNCH_CMD="$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")"
 
-echo "ClusterViz: $RUNTIME run $(basename "$SIF") (bind: $bind_list)"
+echo "EuclidClusterViz: $RUNTIME run $(basename "$SIF") (bind: $bind_list)"
 exec "$RUNTIME" run --bind "$bind_list" "$SIF" ${args[@]+"${args[@]}"}

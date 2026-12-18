@@ -102,7 +102,7 @@ fi
 
 if [ "$CLEAR_CACHE" = true ]; then
     CACHE_ROOT="${HOME}/.cache"
-    echo "Clearing ClusterViz caches in $CACHE_ROOT..."
+    echo "Clearing EuclidClusterViz caches in $CACHE_ROOT..."
     for cache_dir in "$CACHE_ROOT"/clusterviz "$CACHE_ROOT"/clusterviz_bg "$CACHE_ROOT"/clusterviz_state; do
         if [ -d "$cache_dir" ]; then
             rm -rf -- "$cache_dir" && echo "  ✓ Removed $cache_dir"

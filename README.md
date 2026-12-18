@@ -54,8 +54,8 @@ bash clusterviz_connect.sh
 It asks for your cluster username, logs in with your SSH key (or asks for your password), and lets you choose a configuration file. Your browser opens http://localhost:8050 when the app is ready. The username, and the path of your SSH key if it is not a default one, are remembered in `~/.config/clusterviz/connect.conf`; the password is never saved.
 
 To start it with a click:
-- **macOS:** double-click `ClusterViz.command` (the same script). The first time, macOS blocks it if it was downloaded with a browser ("Not Opened"): click **Done**, then System Settings > Privacy & Security > **Open Anyway**. Files copied with `scp` are normally not blocked.
-- **Linux:** run `bash clusterviz_connect.sh --install` once, then click **ClusterViz** in your applications menu.
+- **macOS:** double-click `EuclidClusterViz.command` (the same script). The first time, macOS blocks it if it was downloaded with a browser ("Not Opened"): click **Done**, then System Settings > Privacy & Security > **Open Anyway**. Files copied with `scp` are normally not blocked.
+- **Linux:** run `bash clusterviz_connect.sh --install` once, then click **EuclidClusterViz** in your applications menu.
 
 `make connect-pack` packs both files and a short README for users into `dist/EuclidClusterViz.tar.gz`. Share the archive rather than the single files: it keeps them executable, which macOS needs.
 

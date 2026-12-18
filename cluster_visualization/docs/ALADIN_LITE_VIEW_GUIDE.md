@@ -2,7 +2,7 @@
 
 ## Overview
 
-Aladin Lite v3 is an interactive sky viewer developed by the CDS (Centre de Données astronomiques de Strasbourg). ClusterViz embeds it as a secondary view mode alongside the standard Plotly scatter plot. When active, Aladin Lite replaces the Plotly panel and shows a real DSS/HiPS sky image centered on the selected cluster, with catalog overlay markers drawn for detected clusters and CATRED sources.
+Aladin Lite v3 is an interactive sky viewer developed by the CDS (Centre de Données astronomiques de Strasbourg). EuclidClusterViz embeds it as a secondary view mode alongside the standard Plotly scatter plot. When active, Aladin Lite replaces the Plotly panel and shows a real DSS/HiPS sky image centered on the selected cluster, with catalog overlay markers drawn for detected clusters and CATRED sources.
 
 Key properties of the integration:
 
@@ -273,7 +273,7 @@ When the user clicks on a catalog source in Aladin, the `objectsSelected` event 
 
 **Symptom:** The skeleton never disappears, or the viewer loads but shows a black/empty canvas with no sky tiles.
 
-**Cause:** The Aladin Lite JS/CSS is fetched from `aladin.cds.unistra.fr` at runtime. If the ClusterViz server runs in an air-gapped environment or behind a firewall that blocks outbound HTTPS to that host, the script tag will fail silently and `A` will remain undefined.
+**Cause:** The Aladin Lite JS/CSS is fetched from `aladin.cds.unistra.fr` at runtime. If the EuclidClusterViz server runs in an air-gapped environment or behind a firewall that blocks outbound HTTPS to that host, the script tag will fail silently and `A` will remain undefined.
 
 **Diagnosis:** Open the browser developer console. Look for network errors on requests to `aladin.cds.unistra.fr`, or a JS error such as `ReferenceError: A is not defined`.
 

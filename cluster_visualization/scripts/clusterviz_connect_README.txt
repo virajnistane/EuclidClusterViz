@@ -1,24 +1,24 @@
-ClusterViz: start the app on the cluster and use it in your browser
-===================================================================
+EuclidClusterViz: start the app on the cluster and use it in your browser
+=========================================================================
 
 You need a login on the cluster (cca.in2p3.fr). Nothing else has to be installed.
 
 macOS
-  1. Double-click ClusterViz.command.
-  2. The first time, macOS says "ClusterViz.command" Not Opened, because the file was
+  1. Double-click EuclidClusterViz.command.
+  2. The first time, macOS says "EuclidClusterViz.command" Not Opened, because the file was
      downloaded and is not registered with Apple. To allow it, once:
        - Click "Done" (not "Move to Bin").
        - Open System Settings > Privacy & Security, scroll down to the message about
-         ClusterViz.command and click "Open Anyway". Confirm with your Mac password.
+         EuclidClusterViz.command and click "Open Anyway". Confirm with your Mac password.
      Or, in a terminal in this folder:
-       xattr -d com.apple.quarantine ClusterViz.command
+       xattr -d com.apple.quarantine EuclidClusterViz.command
      and double-click the file again.
   Or, without clicking, in a terminal in this folder:  bash clusterviz_connect.sh
 
 Linux
   1. Open a terminal in this folder and run once:
        bash clusterviz_connect.sh --install
-  2. Click ClusterViz in your applications menu.
+  2. Click EuclidClusterViz in your applications menu.
   Or, without installing:  bash clusterviz_connect.sh
 
 Then, on both
@@ -28,6 +28,6 @@ Then, on both
   - Your browser opens http://localhost:8050 when the app is ready.
   - Keep the terminal window open while you use the app. Closing it stops the app.
 
-"Port 8050 is already in use": another ClusterViz window is still open. Close it first.
+"Port 8050 is already in use": another EuclidClusterViz window is still open. Close it first.
 
 To change the saved username or key, delete ~/.config/clusterviz/connect.conf

@@ -1,7 +1,7 @@
-.. ClusterViz documentation master file
+.. EuclidClusterViz documentation master file
 
-ClusterViz Documentation
-========================
+EuclidClusterViz Documentation
+==============================
 
 Advanced interactive web-based visualization platform for astronomical
 cluster detection data from the ESA Euclid Mission.

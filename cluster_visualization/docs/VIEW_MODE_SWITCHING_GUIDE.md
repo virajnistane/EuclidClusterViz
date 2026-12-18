@@ -1,6 +1,6 @@
 # View Mode Switching Guide
 
-ClusterViz provides three visualization modes: **Standard (Plotly)**, **Globe** and **Aladin View**.
+EuclidClusterViz provides three visualization modes: **Standard (Plotly)**, **Globe** and **Aladin View**.
 The toggle sits in the header above the main plot.
 
 ---

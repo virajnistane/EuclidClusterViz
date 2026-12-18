@@ -231,7 +231,7 @@ ESA Sky is an interactive sky atlas provided by the European Space Agency.
 When the app switches to ESA Sky mode the `cluster-plot` Plotly graph is hidden
 and the iframe is shown in its place, occupying the same 75 vh canvas.  The
 viewer gives the analyst full access to ESA's multi-wavelength survey archive
-without leaving the ClusterViz interface.
+without leaving the EuclidClusterViz interface.
 
 ### How it differs from mosaic extraction
 

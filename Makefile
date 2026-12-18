@@ -1,4 +1,4 @@
-# ClusterViz command menu. All logic lives in setup_venv.sh and launch.sh; these
+# EuclidClusterViz command menu. All logic lives in setup_venv.sh and launch.sh; these
 # targets only call them. Run "make" or "make help" for the list.
 #
 # Pass extra arguments with ARGS, e.g. make run ARGS="--config my.ini"
@@ -60,11 +60,11 @@ run-sif: ## Launch the app from the Apptainer image via launch_sif.sh (binds wha
 	CLUSTERVIZ_SIF=$(CURDIR)/$(SIF) ./cluster_visualization/scripts/launch_sif.sh $(ARGS)
 
 connect-pack: ## Pack the clickable connect script for users into dist/EuclidClusterViz.tar.gz
-	rm -rf dist/ClusterViz
-	mkdir -p dist/ClusterViz
-	cp $(SCRIPTS)/clusterviz_connect.sh dist/ClusterViz/ClusterViz.command
-	cp $(SCRIPTS)/clusterviz_connect.sh dist/ClusterViz/clusterviz_connect.sh
-	cp $(SCRIPTS)/clusterviz_connect_README.txt dist/ClusterViz/README.txt
-	chmod 755 dist/ClusterViz/ClusterViz.command dist/ClusterViz/clusterviz_connect.sh
-	tar -czf dist/EuclidClusterViz.tar.gz --owner=0 --group=0 --numeric-owner -C dist/ClusterViz ClusterViz.command clusterviz_connect.sh README.txt
-	rm -rf dist/ClusterViz
+	rm -rf dist/EuclidClusterViz
+	mkdir -p dist/EuclidClusterViz
+	cp $(SCRIPTS)/clusterviz_connect.sh dist/EuclidClusterViz/EuclidClusterViz.command
+	cp $(SCRIPTS)/clusterviz_connect.sh dist/EuclidClusterViz/clusterviz_connect.sh
+	cp $(SCRIPTS)/clusterviz_connect_README.txt dist/EuclidClusterViz/README.txt
+	chmod 755 dist/EuclidClusterViz/EuclidClusterViz.command dist/EuclidClusterViz/clusterviz_connect.sh
+	tar -czf dist/EuclidClusterViz.tar.gz --owner=0 --group=0 --numeric-owner -C dist/EuclidClusterViz EuclidClusterViz.command clusterviz_connect.sh README.txt
+	rm -rf dist/EuclidClusterViz

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Start ClusterViz on the cluster and use it in the browser on this computer.
+# Start EuclidClusterViz on the cluster and use it in the browser on this computer.
 # Run this script on YOUR OWN computer (not on the cluster):
 #
 #   bash clusterviz_connect.sh
@@ -10,8 +10,8 @@
 # --config /path/on/the/cluster.ini
 #
 # To start it with a click instead:
-#   macOS  double-click ClusterViz.command, the same file under another name
-#   Linux  run "bash clusterviz_connect.sh --install" once, then click ClusterViz in the
+#   macOS  double-click EuclidClusterViz.command, the same file under another name
+#   Linux  run "bash clusterviz_connect.sh --install" once, then click EuclidClusterViz in the
 #          applications menu
 #
 # Must also run with bash 3.2, the version of macOS.
@@ -39,7 +39,7 @@ set -u
 # Linux: copy this script and add it to the applications menu
 install_menu_entry() {
     if [ "$(uname)" = Darwin ]; then
-        echo "Not needed on macOS: double-click ClusterViz.command instead."
+        echo "Not needed on macOS: double-click EuclidClusterViz.command instead."
         return 1
     fi
     local data="${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -54,14 +54,14 @@ install_menu_entry() {
     cat > "$entry" << EOF || return 1
 [Desktop Entry]
 Type=Application
-Name=ClusterViz
+Name=EuclidClusterViz
 Comment=Euclid cluster visualization on the cluster
 Exec=env CLUSTERVIZ_CLICKED=1 bash "${copy//%/%%}"
 Icon=applications-science
 Terminal=true
 Categories=Science;Astronomy;
 EOF
-    echo "Done. Click ClusterViz in your applications menu to start it."
+    echo "Done. Click EuclidClusterViz in your applications menu to start it."
     echo "To remove it, delete these files:"
     echo "  $entry"
     echo "  $copy"
@@ -129,7 +129,7 @@ fi
 # A port that accepts a connection is already in use
 if (exec 3<> "/dev/tcp/127.0.0.1/$LOCAL_PORT") 2> /dev/null; then
     echo "Error: port $LOCAL_PORT of this computer is already in use." >&2
-    echo "Close the other ClusterViz session, or change LOCAL_PORT at the top of $0" >&2
+    echo "Close the other EuclidClusterViz session, or change LOCAL_PORT at the top of $0" >&2
     exit 1
 fi
 
@@ -221,5 +221,5 @@ ssh -t -o LogLevel=ERROR ${ssh_options[@]+"${ssh_options[@]}"} \
     -L "$LOCAL_PORT:/tmp/clusterviz-$CLUSTER_USER/app.sock" "$target" "$remote_command"
 status=$?
 echo ""
-echo "ClusterViz has stopped."
+echo "EuclidClusterViz has stopped."
 exit "$status"

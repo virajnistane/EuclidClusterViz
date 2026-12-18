@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, os.path.abspath("../.."))
 
 # -- Project information -------------------------------------------------------
-project = "ClusterViz"
+project = "EuclidClusterViz"
 copyright = "2026, Viraj Nistane"
 author = "Viraj Nistane"
 release = "1.0.0"

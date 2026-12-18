@@ -1,4 +1,4 @@
-"""Lightweight cumulative wall-clock profiler for ClusterViz trace creation.
+"""Lightweight cumulative wall-clock profiler for EuclidClusterViz trace creation.
 
 Usage
 -----

@@ -17,7 +17,7 @@ import time
 
 from loguru import logger
 
-# Parts of the command line that identify a running ClusterViz
+# Parts of the command line that identify a running EuclidClusterViz
 _APP_NAMES = ("cluster_dash_app", "cluster-viz")
 
 
@@ -59,7 +59,7 @@ def is_listening(path: str) -> bool:
 def prepare_socket(path: str, stop_timeout: float = 5.0) -> None:
     """Make path ready to bind: private folder, no earlier instance, no leftover file.
 
-    A ClusterViz of the same user still listening there is stopped. Raises AppSocketError
+    A EuclidClusterViz of the same user still listening there is stopped. Raises AppSocketError
     if the folder is not ours or another program holds the socket.
     """
     _prepare_folder(os.path.dirname(path))
@@ -113,11 +113,11 @@ def _command_line(pid: int) -> str:
 
 
 def _stop_previous(pid: int, path: str, timeout: float) -> None:
-    """Stop the ClusterViz that listens on the socket; refuse if it is anything else."""
+    """Stop the EuclidClusterViz that listens on the socket; refuse if it is anything else."""
     if pid == 0:
         raise AppSocketError(
             f"Another program already uses {path}, and it cannot be identified from here. "
-            "Stop your other ClusterViz session on this node, then start the app again."
+            "Stop your other EuclidClusterViz session on this node, then start the app again."
         )
     command = _command_line(pid)
     if not command:
@@ -125,7 +125,7 @@ def _stop_previous(pid: int, path: str, timeout: float) -> None:
     if not any(name in command for name in _APP_NAMES):
         raise AppSocketError(f"{path} is used by another program (PID {pid}: {command[:100]}).")
 
-    logger.info(f"Stopping your previous ClusterViz on this node (PID {pid})")
+    logger.info(f"Stopping your previous EuclidClusterViz on this node (PID {pid})")
     try:
         os.kill(pid, signal.SIGTERM)
     except ProcessLookupError:
@@ -134,6 +134,6 @@ def _stop_previous(pid: int, path: str, timeout: float) -> None:
     while _command_line(pid):
         if time.monotonic() > deadline:
             raise AppSocketError(
-                f"Your previous ClusterViz (PID {pid}) did not stop. Run: kill -9 {pid}"
+                f"Your previous EuclidClusterViz (PID {pid}) did not stop. Run: kill -9 {pid}"
             )
         time.sleep(0.1)

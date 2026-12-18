@@ -15,7 +15,7 @@ The app listens on a private socket file on the cluster and is used through an S
 - The path contains the login name, so users never collide and have no port number to look up
 - The folder has mode `0700`: nobody else on the node can reach the app
 - The app refuses to start if the folder is a symlink or belongs to another user
-- A ClusterViz the same user left running on that node is stopped and replaced; any other program is left alone
+- A EuclidClusterViz the same user left running on that node is stopped and replaced; any other program is left alone
 
 One command opens the tunnel and starts the app, so both are always on the same login node:
 ```bash

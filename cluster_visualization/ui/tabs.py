@@ -404,7 +404,7 @@ class TabContent:
                     ),
                     "tagged-clusters-output-path",
                     width=12,
-                    help_text="The file is written on the server running ClusterViz (the cluster, next to the "
+                    help_text="The file is written on the server running EuclidClusterViz (the cluster, next to the "
                     "data), not on the computer where this browser runs. The path is remembered in this browser.",
                 ),
                 className="g-2",

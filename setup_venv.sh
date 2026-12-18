@@ -216,7 +216,7 @@ install -m 0644 "$PROJECT_DIR/cluster_visualization/scripts/launch_completion.ba
 
 touch "$HOME/.bashrc"
 if ! grep -Fq 'bash-completion/completions/clusterviz-launch' "$HOME/.bashrc"; then
-    printf '\n# ClusterViz launch.sh argument completion\nsource "$HOME/.local/share/bash-completion/completions/clusterviz-launch"\n' >> "$HOME/.bashrc"
+    printf '\n# EuclidClusterViz launch.sh argument completion\nsource "$HOME/.local/share/bash-completion/completions/clusterviz-launch"\n' >> "$HOME/.bashrc"
 fi
 
 echo "Testing runtime imports (the first run on a cold node can take a minute)..."

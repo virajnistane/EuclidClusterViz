@@ -1,4 +1,4 @@
-# ClusterViz UX Improvements
+# EuclidClusterViz UX Improvements
 
 Tracking checklist from the 2026-09-30 UX audit. Check items off as completed.
 

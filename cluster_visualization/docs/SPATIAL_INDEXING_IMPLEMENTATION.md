@@ -2,7 +2,7 @@
 
 ## Overview
 
-This implementation adds **spatial indexing** to the ClusterViz app for dramatically faster proximity-based operations. Instead of checking every cluster against every CATRED point (O(N×M) complexity), we use a KD-tree spatial index for O(N log M) queries.
+This implementation adds **spatial indexing** to the EuclidClusterViz app for dramatically faster proximity-based operations. Instead of checking every cluster against every CATRED point (O(N×M) complexity), we use a KD-tree spatial index for O(N log M) queries.
 
 ## Performance Impact
 
@@ -86,7 +86,7 @@ else:
 ### Run Performance Test
 
 ```bash
-cd ClusterViz   # repository root
+cd EuclidClusterViz   # repository root
 source .venv/bin/activate
 python test_spatial_index_performance.py
 ```

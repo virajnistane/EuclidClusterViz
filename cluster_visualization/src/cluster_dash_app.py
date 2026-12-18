@@ -243,6 +243,7 @@ class ClusterVisualizationApp:
 
         self.app = dash.Dash(
             __name__,
+            title="EuclidClusterViz",
             external_stylesheets=external_stylesheets,
             background_callback_manager=bg_callback_manager,
             compress=compress,

@@ -1,13 +1,13 @@
 Bootstrap: docker
 From: python:3.14-slim
 
-# Build from the ClusterViz/ directory (paths under %files are relative to it):
+# Build from the EuclidClusterViz/ directory (paths under %files are relative to it):
 #     make sif
 # or  apptainer build --fakeroot clusterviz.sif Singularity.def
 
 %labels
     Author Viraj Nistane
-    Description ClusterViz Dash app — Euclid cluster visualization
+    Description EuclidClusterViz Dash app — Euclid cluster visualization
     Version 1.4.0
 
 %files
@@ -83,9 +83,9 @@ From: python:3.14-slim
     exec python cluster_visualization/src/cluster_dash_app.py "$@"
 
 %help
-    ClusterViz Apptainer image.
+    EuclidClusterViz Apptainer image.
 
-    Build (from the ClusterViz/ directory):
+    Build (from the EuclidClusterViz/ directory):
         make sif
 
     Simplest: copy launch_sif.sh next to the image. It binds the paths below that
