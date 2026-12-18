@@ -1,0 +1,27 @@
+ClusterViz: start the app on the cluster and use it in your browser
+===================================================================
+
+You need a login on the cluster (cca.in2p3.fr). Nothing else has to be installed.
+
+macOS
+  1. Double-click ClusterViz.command.
+  2. The first time, macOS may say that it cannot check the file. Close the message, open
+     System Settings > Privacy & Security, scroll down, click "Open Anyway", and
+     double-click the file again.
+
+Linux
+  1. Open a terminal in this folder and run once:
+       bash clusterviz_connect.sh --install
+  2. Click ClusterViz in your applications menu.
+  Or, without installing:  bash clusterviz_connect.sh
+
+Then, on both
+  - Type your username on the cluster. It is remembered for the next time.
+  - Type your password if asked. With an SSH key set up, it is not needed.
+  - Choose a configuration file; Enter takes the default.
+  - Your browser opens http://localhost:8050 when the app is ready.
+  - Keep the terminal window open while you use the app. Closing it stops the app.
+
+"Port 8050 is already in use": another ClusterViz window is still open. Close it first.
+
+To change the saved username or key, delete ~/.config/clusterviz/connect.conf

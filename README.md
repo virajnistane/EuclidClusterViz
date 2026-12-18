@@ -51,7 +51,13 @@ The data is on the cluster, so the app runs there and you use it in the browser 
 ```bash
 bash clusterviz_connect.sh
 ```
-It asks for your cluster username, logs in with your SSH key (or asks for your password), and lets you choose a configuration file. Then open http://localhost:8050. If your SSH key is not a default one, set its path in `SSH_KEY` at the top of the script; `CLUSTER_USER` there saves typing the username.
+It asks for your cluster username, logs in with your SSH key (or asks for your password), and lets you choose a configuration file. Your browser opens http://localhost:8050 when the app is ready. The username, and the path of your SSH key if it is not a default one, are remembered in `~/.config/clusterviz/connect.conf`; the password is never saved.
+
+To start it with a click:
+- **macOS:** double-click `ClusterViz.command` (the same script). The first time, macOS may block it: allow it under System Settings > Privacy & Security > **Open Anyway**.
+- **Linux:** run `bash clusterviz_connect.sh --install` once, then click **ClusterViz** in your applications menu.
+
+`make connect-pack` packs both files and a short README for users into `dist/EuclidClusterViz.tar.gz`. Share the archive rather than the single files: it keeps them executable, which macOS needs.
 
 Or do the same by hand:
 
@@ -279,7 +285,8 @@ cluster_visualization/
 
 📁 cluster_visualization/scripts/
 ├── launch.sh                       # 🚀 Remote launcher wrapper
-├── clusterviz_connect.sh           # 🔗 Run on your own computer: log in and start the app
+├── clusterviz_connect.sh           # 🔗 Run on your own computer: log in and start the app (clickable)
+├── clusterviz_connect_README.txt   # 📄 User instructions packed by make connect-pack
 ├── launch_sif.sh                   # 📦 Launcher for the Apptainer image
 └── run_dash_app_venv.sh            # 🔧 Venv-aware app runner
 ```

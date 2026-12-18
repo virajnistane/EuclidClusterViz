@@ -4,11 +4,12 @@
 # Pass extra arguments with ARGS, e.g. make run ARGS="--config my.ini"
 
 .DEFAULT_GOAL := help
-.PHONY: help venv setup setup-dev rebuild run run-debug test docs docs-clean clear-cache clean-venv sif install-hooks run-sif
+.PHONY: help venv setup setup-dev rebuild run run-debug test docs docs-clean clear-cache clean-venv sif install-hooks run-sif connect-pack
 
 PY := .venv/bin/python
 DOCS := cluster_visualization/docs
 SIF := euclid_cluster_viz.sif
+SCRIPTS := cluster_visualization/scripts
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-12s %s\n", $$1, $$2}'
@@ -57,3 +58,13 @@ install-hooks: ## Install the post-commit hook that rebuilds the SIF on main/dev
 
 run-sif: ## Launch the app from the Apptainer image via launch_sif.sh (binds what exists)
 	CLUSTERVIZ_SIF=$(CURDIR)/$(SIF) ./cluster_visualization/scripts/launch_sif.sh $(ARGS)
+
+connect-pack: ## Pack the clickable connect script for users into dist/EuclidClusterViz.tar.gz
+	rm -rf dist/ClusterViz
+	mkdir -p dist/ClusterViz
+	cp $(SCRIPTS)/clusterviz_connect.sh dist/ClusterViz/ClusterViz.command
+	cp $(SCRIPTS)/clusterviz_connect.sh dist/ClusterViz/clusterviz_connect.sh
+	cp $(SCRIPTS)/clusterviz_connect_README.txt dist/ClusterViz/README.txt
+	chmod 755 dist/ClusterViz/ClusterViz.command dist/ClusterViz/clusterviz_connect.sh
+	tar -czf dist/EuclidClusterViz.tar.gz --owner=0 --group=0 --numeric-owner -C dist ClusterViz
+	rm -rf dist/ClusterViz
