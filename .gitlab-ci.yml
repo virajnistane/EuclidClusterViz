@@ -1,13 +1,27 @@
-stages: [build]
+stages: [test, build]
 
-build-sif:
-  stage: build
-  tags: [apptainer] # needs a runner with apptainer and --fakeroot support
+default:
+  image: ghcr.io/astral-sh/uv:python3.14-bookworm
+
+workflow:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"'
+
+# The skipped tests fail for known reasons: they need the cluster's data and config_local.ini,
+# or they are older than the code they test. Remove a line from the list once its test is fixed.
+test:
+  stage: test
   script:
-    - make sif ARGS=--force SIF=euclid_cluster_viz-$CI_COMMIT_SHORT_SHA.sif
+    - apt-get update -qq && apt-get install -y -qq nodejs # for the tests of the JavaScript code
+    - ./setup_venv.sh --dev --notebooks # notebooks: matplotlib, for the colour tile tests
+    - make test ARGS=@cluster_visualization/tests/ci_skip.txt
+
+# Runs only if the tests pass
+connect-pack:
+  stage: build
+  script:
+    - make connect-pack
   artifacts:
     paths:
-      - euclid_cluster_viz-*.sif
+      - dist/EuclidClusterViz.tar.gz
     expire_in: 2 weeks

@@ -4,7 +4,7 @@
 # Pass extra arguments with ARGS, e.g. make run ARGS="--config my.ini"
 
 .DEFAULT_GOAL := help
-.PHONY: help venv setup setup-dev rebuild run run-debug test docs docs-clean clear-cache clean-venv sif install-hooks run-sif connect-pack
+.PHONY: help venv setup setup-dev rebuild run run-debug test docs docs-clean clear-cache clean-venv sif run-sif connect-pack
 
 PY := .venv/bin/python
 DOCS := cluster_visualization/docs
@@ -51,10 +51,6 @@ clean-venv: ## Delete .venv
 
 sif: ## Build the Apptainer image clusterviz.sif from Singularity.def (needs apptainer; ARGS=--force to overwrite)
 	apptainer build --fakeroot $(ARGS) $(SIF) Singularity.def
-
-install-hooks: ## Install the post-commit hook that rebuilds the SIF on main/develop
-	chmod +x scripts/git-hooks/post-commit
-	git config core.hooksPath scripts/git-hooks
 
 run-sif: ## Launch the app from the Apptainer image via launch_sif.sh (binds what exists)
 	CLUSTERVIZ_SIF=$(CURDIR)/$(SIF) ./cluster_visualization/scripts/launch_sif.sh $(ARGS)
