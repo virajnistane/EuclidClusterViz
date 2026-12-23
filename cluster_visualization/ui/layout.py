@@ -645,6 +645,18 @@ class AppLayout:
                             className="browse-keys",
                             **{"aria-hidden": "true"},
                         ),
+                        html.Button(
+                            [
+                                html.I(className="fas fa-download me-2", **{"aria-hidden": "true"}),
+                                "Export CSV",
+                            ],
+                            id="browse-export-btn",
+                            n_clicks=0,
+                            type="button",
+                            title="Download all listed clusters (every page), with their tags",
+                            className="btn btn-sm btn-outline-secondary browse-export-btn",
+                        ),
+                        dcc.Download(id="browse-export-download"),
                     ],
                     className="browse-toolbar",
                 ),

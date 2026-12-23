@@ -9,6 +9,9 @@ it and ClusterModalCallbacks selects the cluster as a left click would. The othe
 round, a cluster clicked on the map or in Aladin (plot-selection-store) moves the cursor
 to its row without zooming.
 
+Tagged clusters (tagged-clusters-store) show their tag in a column and as the row colour.
+"Export CSV" downloads every listed row, not only the page shown.
+
 The filtered rows come from TraceCreator.selected_clusters with the filter values of the
 last Render / Apply (MainPlotCallbacks.effective_filter_values), the same rows the map and
 the globe draw. They are kept in a small cache, so paging and stepping never refilter.
@@ -22,7 +25,8 @@ import time
 from collections import OrderedDict
 
 import numpy as np
-from dash import Input, Output, State, callback_context, no_update
+import pandas as pd
+from dash import Input, Output, State, callback_context, dcc, no_update
 from loguru import logger
 
 from cluster_visualization.callbacks.main_plot import (
@@ -46,6 +50,20 @@ HIGHLIGHT_STYLE = {
     "backgroundColor": "var(--cv-accent-soft, rgba(80, 140, 255, 0.25))",
     "fontWeight": "600",
 }
+# Current row when it is tagged: the tag keeps the background, the accent goes to the edges
+TAGGED_HIGHLIGHT_STYLE = {
+    "borderTop": "2px solid var(--cv-accent, #2b5797)",
+    "borderBottom": "2px solid var(--cv-accent, #2b5797)",
+    "fontWeight": "600",
+}
+
+TAG_COLUMN = "TAG"
+# Row tints in the colours of the quick-tag buttons
+TAG_COLOURS = {
+    "good": "rgba(25, 135, 84, 0.20)",
+    "bad": "rgba(220, 53, 69, 0.20)",
+    "dubious": "rgba(255, 193, 7, 0.28)",
+}
 
 # (column id, header, catalog field, format): format is decimals, "int" or "det".
 # Only the columns whose field is in the catalog are shown.
@@ -60,6 +78,10 @@ COLUMNS = (
     ("RICHNESS_RS", "Richness RS", "RICHNESS_RS", 1),
     ("DET", "Det", "DET_CODE_NB", "det"),
 )
+# CSV headers are the catalog's names; DET is exported as the algorithm name, not the code
+EXPORT_HEADERS = {
+    col_id: "DETECTION" if fmt == "det" else field for col_id, _header, field, fmt in COLUMNS
+}
 _FORMATS = {col_id: fmt for col_id, _header, _field, fmt in COLUMNS}
 
 # Outputs of update_browse_table, in order
@@ -79,6 +101,7 @@ class BrowseCallbacks:
 
     def setup_callbacks(self):
         self._setup_browse_table_callback()
+        self._setup_browse_export_callback()
 
     # ------------------------------------------------------------------
     # Pure helpers
@@ -188,11 +211,14 @@ class BrowseCallbacks:
 
     @staticmethod
     def _columns_for(table):
-        """DataTable columns: the position, then the catalog's browse columns."""
+        """DataTable columns: the position, then the catalog's browse columns, with the
+        tag next to the ID."""
         columns = [{"name": POSITION_COLUMN, "id": POSITION_COLUMN}]
         for col_id, header, _field, _fmt in COLUMNS:
             if col_id in table["cols"]:
                 columns.append({"name": header, "id": col_id})
+            if col_id == "ID_UNIQUE_CLUSTER":
+                columns.append({"name": "Tag", "id": TAG_COLUMN})
         return columns
 
     @staticmethod
@@ -201,7 +227,7 @@ class BrowseCallbacks:
         if sort_by:
             first = sort_by[0] or {}
             column = first.get("column_id")
-            if column == POSITION_COLUMN or column in table["cols"]:
+            if column in (POSITION_COLUMN, TAG_COLUMN) or column in table["cols"]:
                 return column, first.get("direction") == "desc"
         column, descending = DEFAULT_SORT
         if column in table["cols"]:
@@ -209,8 +235,16 @@ class BrowseCallbacks:
         return POSITION_COLUMN, False
 
     @classmethod
-    def _order(cls, table, column, descending):
-        """Row order for a sort, cached on the table. "#" is the catalog order."""
+    def _order(cls, table, column, descending, tags=None):
+        """Row order for a sort, cached on the table. "#" is the catalog order.
+
+        The tag order depends on ``tags`` (see _tags_by_row), so it is not cached.
+        """
+        if column == TAG_COLUMN:
+            values = np.full(table["n"], None, dtype=object)
+            for row, tag in (tags or {}).items():
+                values[row] = tag
+            return cls._sort_order(values, descending)
         if column == POSITION_COLUMN:
             descending = False
         key = (column, bool(descending))
@@ -254,20 +288,36 @@ class BrowseCallbacks:
                 return None
         return index
 
+    @classmethod
+    def _tags_by_row(cls, table, tagged_rows):
+        """{catalog row: tag} for the tagged clusters the table lists."""
+        tags = {}
+        catalog_order = cls._order(table, POSITION_COLUMN, False)
+        for record in tagged_rows or []:
+            row = cls._position_of_record(table, catalog_order, record)
+            if row is not None and record.get("cluster_tag") in TAG_COLOURS:
+                tags[row] = record["cluster_tag"]
+        return tags
+
     @staticmethod
-    def _format_row(table, row, position):
+    def _format_row(table, row, position, tag=None):
         """Row dict for catalog row ``row`` shown at 1-based ``position``."""
-        out = {"id": int(table["ids"][row]), POSITION_COLUMN: int(position)}
+        out = {
+            "id": int(table["ids"][row]),
+            POSITION_COLUMN: int(position),
+            TAG_COLUMN: tag.capitalize() if tag else "",
+        }
         for col_id, values in table["cols"].items():
             out[col_id] = BrowseCallbacks._format_value(values[row], _FORMATS[col_id])
         return out
 
     @classmethod
-    def _page_rows(cls, table, order, page, page_size):
+    def _page_rows(cls, table, order, page, page_size, tags=None):
         """Row dicts of one page of ``order``."""
+        tags = tags or {}
         start = page * page_size
         return [
-            cls._format_row(table, row, start + offset + 1)
+            cls._format_row(table, row, start + offset + 1, tags.get(row))
             for offset, row in enumerate(order[start:start + page_size].tolist())
         ]
 
@@ -292,6 +342,36 @@ class BrowseCallbacks:
         if not 0 <= row < page_size:
             return []
         return [{"if": {"row_index": int(row)}, **HIGHLIGHT_STYLE}]
+
+    @classmethod
+    def _row_styles(cls, order, index, page, page_size, tags):
+        """Tag colours of the page's rows, then the cursor row."""
+        start = page * page_size
+        page_tags = {
+            offset: tags[row]
+            for offset, row in enumerate(order[start:start + page_size].tolist())
+            if row in tags
+        }
+        styles = [
+            {"if": {"row_index": offset}, "backgroundColor": TAG_COLOURS[tag]}
+            for offset, tag in page_tags.items()
+        ]
+        cursor = cls._highlight(index, page, page_size)
+        if cursor and cursor[0]["if"]["row_index"] in page_tags:
+            cursor = [{"if": cursor[0]["if"], **TAGGED_HIGHLIGHT_STYLE}]
+        return styles + cursor
+
+    @staticmethod
+    def _export_frame(table, order, tags):
+        """Every listed cluster in table order, with unrounded catalog values."""
+        columns = {}
+        for col_id, values in table["cols"].items():
+            if values.dtype.kind in "iuf":  # FITS arrays may be big-endian
+                values = values.astype(values.dtype.newbyteorder("="))
+            columns[EXPORT_HEADERS[col_id]] = values[order]
+            if col_id == "ID_UNIQUE_CLUSTER":
+                columns["cluster_tag"] = [tags.get(row, "") for row in order.tolist()]
+        return pd.DataFrame(columns)
 
     @staticmethod
     def _summary(n, column, descending, index):
@@ -358,7 +438,7 @@ class BrowseCallbacks:
     def browse_response(
         self, triggered, meta, sort_by, page_current, active_cell, key_data,
         applied, live, algorithm_dropdown, cursor_state, page_size, plot_selection=None,
-        selected_record=None,
+        selected_record=None, tagged_rows=None,
     ):
         """Outputs of update_browse_table for the switch already on.
 
@@ -382,7 +462,8 @@ class BrowseCallbacks:
 
         n = table["n"]
         column, descending = self._resolve_sort(sort_by, table)
-        order = self._order(table, column, descending)
+        tags = self._tags_by_row(table, tagged_rows)
+        order = self._order(table, column, descending, tags)
         page_count = self._page_count(n, page_size)
         index = self._position_of(table, order, (cursor_state or {}).get("id"))
         page = int(page_current or 0)
@@ -442,6 +523,11 @@ class BrowseCallbacks:
                 page = 0
                 if index is not None:
                     focus = True
+        elif triggered == {"tagged-clusters-store.data"} and column != TAG_COLUMN:
+            # Tagging moves no row: stay on the page, and keep the clicked cell so the
+            # arrow keys still work in the table
+            page = min(max(page, 0), page_count - 1)
+            active_cell_out = no_update
         elif "browse-table.page_current" in triggered:
             page = min(max(page, 0), page_count - 1)
         elif (index is None and not (cursor_state or {}).get("id")
@@ -449,18 +535,18 @@ class BrowseCallbacks:
             # A display-option redraw with no cursor: stay on the page being read
             page = min(max(page, 0), page_count - 1)
         else:
-            # Sort change or new render / filters: follow the cursor
+            # Sort change, new render / filters, or a tag while sorted by tag: follow the cursor
             page = index // page_size if index is not None else 0
 
         cursor = self._cursor(table, order, index) if index is not None else None
         if focus is True:
             focus = {"id": cursor["id"], "ra": cursor["ra"], "dec": cursor["dec"], "ts": time.time()}
         return (
-            self._page_rows(table, order, page, page_size),
+            self._page_rows(table, order, page, page_size, tags),
             self._columns_for(table),
             page_count,
             page,
-            self._highlight(index, page, page_size),
+            self._row_styles(order, index, page, page_size, tags),
             active_cell_out,
             self._summary(n, column, descending, index),
             cursor,
@@ -492,6 +578,7 @@ class BrowseCallbacks:
                 # Apply filters patches the map without touching rendered-meta-store
                 Input("applied-filters-store", "data"),
                 Input("plot-selection-store", "data"),
+                Input("tagged-clusters-store", "data"),
             ],
             [
                 State("algorithm-dropdown", "value"),
@@ -506,7 +593,7 @@ class BrowseCallbacks:
         )
         def update_browse_table(
             enabled, meta, sort_by, page_current, active_cell, _prev, _next, key_data,
-            applied, plot_selection, algorithm_dropdown, cursor_state, page_size,
+            applied, plot_selection, tagged_rows, algorithm_dropdown, cursor_state, page_size,
             matching_clusters, selected_record,
             *filter_values,
         ):
@@ -518,8 +605,48 @@ class BrowseCallbacks:
             return self.browse_response(
                 triggered, meta, sort_by, page_current, active_cell, key_data,
                 applied, live, algorithm_dropdown, cursor_state, page_size, plot_selection,
-                selected_record,
+                selected_record, tagged_rows,
             )
+
+    def _setup_browse_export_callback(self):
+        @self.app.callback(
+            [
+                Output("browse-export-download", "data"),
+                Output("browse-summary", "children", allow_duplicate=True),
+            ],
+            [Input("browse-export-btn", "n_clicks")],
+            [
+                State("rendered-meta-store", "data"),
+                State("browse-table", "sort_by"),
+                State("applied-filters-store", "data"),
+                State("tagged-clusters-store", "data"),
+                State("matching-clusters-switch", "value"),
+                *FILTER_STATES,
+            ],
+            prevent_initial_call=True,
+        )
+        def export_browse_table(
+            n_clicks, meta, sort_by, applied, tagged_rows, matching_clusters, *filter_values
+        ):
+            """Download every listed cluster, in table order, as CSV."""
+            if not n_clicks:
+                return no_update, no_update
+            algorithm = (meta or {}).get("algorithm")
+            if not algorithm:
+                return no_update, NOT_RENDERED
+            live = dict(zip(FILTER_KEYS, filter_values))
+            live[MATCHING_KEY] = matching_clusters
+            try:
+                table = self._table_for(algorithm, meta, applied, live)
+                tags = self._tags_by_row(table, tagged_rows)
+                order = self._order(table, *self._resolve_sort(sort_by, table), tags)
+                content = self._export_frame(table, order, tags).to_csv(index=False)
+            except Exception as e:
+                logger.exception(f"Browse export failed: {e}")
+                return no_update, f"Export failed: {e}"
+            filename = f"clusters_{algorithm}_{time.strftime('%Y%m%d_%H%M%S')}.csv"
+            logger.info(f"Browse export: {table['n']} clusters to {filename}")
+            return dcc.send_string(content, filename), no_update
 
 
 def _finite_or_none(value):

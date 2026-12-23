@@ -52,7 +52,8 @@ TOUR_STEPS = {
         {"element": "#browse-switch-wrap", "title": "Browse clusters", "side": "bottom",
          "body": "Opens a table of the filtered clusters under the map; click a column header to sort it. "
                  "Picking a row zooms to that cluster and selects it, as a click on the map would. "
-                 "The ◀ ▶ buttons or the j / l keys step to the previous or next cluster in table order."},
+                 "The ◀ ▶ buttons or the j / l keys step to the previous or next cluster in table order. "
+                 "Tagged clusters are coloured by their tag, and Export CSV downloads the whole table."},
         {"element": "#render-button", "title": "Render", "side": "right",
          "body": "Draws the catalog for the selected algorithm. Afterwards it reads "
                  "\"Re-render\" and redraws everything for the current view."},

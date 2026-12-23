@@ -127,6 +127,8 @@ See the [External Catalogs Guide](GALAXY_CATALOGS_GUIDE.md).
 - Click a row, use **◀** / **▶**, or press `j` (previous) / `l` (next) to step through clusters. Each
   one is selected as with a left click and zoomed to as with **Zoom to cluster**. In
   the Aladin view, Aladin moves to it; in the Globe view, the map opens on it.
+- Tagged clusters show their tag in the **Tag** column and are coloured by it.
+- **Export CSV** downloads every listed cluster, with tags, in the current order.
 - The table is refreshed after **Render** and **Apply filters**.
 
 See the [Browse Mode Guide](BROWSE_MODE_GUIDE.md).

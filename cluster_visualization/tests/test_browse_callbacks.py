@@ -8,9 +8,12 @@ of ClusterModalCallbacks.select_browsed_cluster).
   change follows the cursor's cluster, a page change moves nothing.
 - No render / switch off, catalog-dependent columns, DET names, the filtered-row cache.
 - MainPlotCallbacks.effective_filter_values matches the override block it replaced.
+- Tags: the Tag column, the row colours, staying on the page while tagging, and the CSV
+  export of every listed cluster.
 - A browse focus selects the cluster by ID and opens the cluster tab.
 """
 
+import io
 import math
 import unittest
 from types import SimpleNamespace
@@ -18,6 +21,7 @@ from unittest import mock
 
 import dash
 import numpy as np
+import pandas as pd
 from dash import no_update
 
 from cluster_visualization.callbacks import browse_callbacks as bc
@@ -160,7 +164,7 @@ class BrowseHelpersTest(unittest.TestCase):
     def test_columns_limited_to_catalog_fields(self):
         table = BrowseCallbacks._build_table(_catalog())
         ids = [c["id"] for c in BrowseCallbacks._columns_for(table)]
-        self.assertEqual(ids, ["#", "ID_UNIQUE_CLUSTER", "RA", "DEC", "Z_CLUSTER", "SNR_CLUSTER", "DET"])
+        self.assertEqual(ids, ["#", "ID_UNIQUE_CLUSTER", "TAG", "RA", "DEC", "Z_CLUSTER", "SNR_CLUSTER", "DET"])
 
     def test_position_column_is_catalog_order(self):
         table = BrowseCallbacks._build_table(_catalog())
@@ -192,6 +196,7 @@ class BrowseCallbackTest(unittest.TestCase):
             key=None,
             applied=dict(APPLIED),
             selection=None,
+            tagged=[],
             algorithm="PZWAV",
             state=None,
             page_size=self.PAGE,
@@ -205,7 +210,7 @@ class BrowseCallbackTest(unittest.TestCase):
             out = self.fn(
                 args["enabled"], args["meta"], args["sort_by"], args["page_current"],
                 args["active_cell"], args["prev"], args["next"], args["key"], args["applied"],
-                args["selection"], args["algorithm"], args["state"], args["page_size"], args["matching"],
+                args["selection"], args["tagged"], args["algorithm"], args["state"], args["page_size"], args["matching"],
                 args["selected"],
                 *([None] * len(FILTER_KEYS)),
             )
@@ -376,6 +381,91 @@ class BrowseCallbackTest(unittest.TestCase):
         self.assertEqual(BrowseCallbacks._highlight(7, 1, 5)[0]["if"], {"row_index": 2})
         self.assertEqual(BrowseCallbacks._highlight(7, 0, 5), [])
         self.assertEqual(BrowseCallbacks._highlight(None, 0, 5), [])
+
+    def tag(self, row, tag, **changes):
+        """tagged-clusters-store entry for a catalog row."""
+        record = {name: self.merged[name][row].item() for name in self.merged.dtype.names}
+        return dict(record, cluster_tag=tag, dataset_label="", **changes)
+
+    def test_tags_fill_the_column_and_colour_the_row(self):
+        tagged = [self.tag(1, "good"), self.tag(4, "bad"), self.tag(7, "dubious"), self.tag(9, "good")]
+        out = self.call("tagged-clusters-store.data", tagged=tagged)
+        self.assertEqual([r["TAG"] for r in out["data"]], ["", "Good", "Bad", "Dubious", ""])
+        colours = {s["if"]["row_index"]: s["backgroundColor"] for s in out["style"]}
+        self.assertEqual(
+            colours, {1: bc.TAG_COLOURS["good"], 2: bc.TAG_COLOURS["bad"], 3: bc.TAG_COLOURS["dubious"]}
+        )
+
+    def test_current_row_keeps_its_tag_colour(self):
+        state = {"index": 1, "id": BASE_ID + 1}
+        style = self.call("tagged-clusters-store.data", state=state, tagged=[self.tag(1, "bad")])["style"]
+        self.assertTrue(all(s["if"] == {"row_index": 1} for s in style))
+        merged = {k: v for s in style for k, v in s.items()}
+        self.assertEqual(merged["backgroundColor"], bc.TAG_COLOURS["bad"])
+        self.assertEqual(merged["fontWeight"], "600")
+        self.assertIn("--cv-accent", merged["borderTop"])
+
+    def test_same_id_of_another_catalog_is_not_tagged(self):
+        """AMICO and PZWAV catalogs can reuse an ID: the sky position must match too"""
+        elsewhere = self.tag(1, "good")
+        elsewhere["DECLINATION_CLUSTER"] = 12.0
+        out = self.call("tagged-clusters-store.data", tagged=[elsewhere])
+        self.assertEqual({r["TAG"] for r in out["data"]}, {""})
+        self.assertEqual(out["style"], [])
+
+    def test_tagging_stays_on_the_page_and_moves_nothing(self):
+        state = {"index": 0, "id": BASE_ID + self.snr_desc[0]}
+        out = self.call(
+            "tagged-clusters-store.data", page_current=1, state=state, tagged=[self.tag(8, "good")],
+            active_cell={"row": 0, "row_id": BASE_ID + 8},
+        )
+        self.assertEqual(out["page"], 1)
+        self.assertEqual(out["state"], state | {"ra": out["state"]["ra"], "dec": out["state"]["dec"]})
+        self.assertIs(out["focus"], no_update)
+        self.assertIs(out["active_cell"], no_update)  # arrow keys keep working in the table
+
+    def test_sort_by_tag_untagged_last(self):
+        by_tag = [{"column_id": "TAG", "direction": "asc"}]
+        tagged = [self.tag(2, "good"), self.tag(5, "bad"), self.tag(9, "dubious")]
+        out = self.call("browse-table.sort_by", sort_by=by_tag, tagged=tagged)
+        self.assertEqual([r["id"] for r in out["data"]], self.ids([5, 9, 2, 0, 1]))
+        by_tag[0]["direction"] = "desc"
+        out = self.call("browse-table.sort_by", sort_by=by_tag, tagged=tagged)
+        self.assertEqual([r["id"] for r in out["data"]], self.ids([2, 9, 5, 0, 1]))
+        # Another set of tags is sorted afresh; with no tag at all: catalog order
+        out = self.call("browse-table.sort_by", sort_by=by_tag, tagged=[self.tag(6, "bad")])
+        self.assertEqual(out["data"][0]["id"], BASE_ID + 6)
+        out = self.call("browse-table.sort_by", sort_by=by_tag, tagged=None)
+        self.assertEqual([r["id"] for r in out["data"]], self.ids(range(5)))
+
+    def export(self, meta={"algorithm": "PZWAV", "rendered_at": 1.0}, sort_by=None, tagged=None, clicks=1):
+        return self.cb.app.callbacks["export_browse_table"](
+            clicks, meta, sort_by, dict(APPLIED), tagged, False, *([None] * len(FILTER_KEYS))
+        )
+
+    def test_export_holds_every_row_in_table_order(self):
+        download, message = self.export(tagged=[self.tag(4, "good")])
+        self.assertIs(message, no_update)
+        self.assertRegex(download["filename"], r"^clusters_PZWAV_\d{8}_\d{6}\.csv$")
+        df = pd.read_csv(io.StringIO(download["content"]), keep_default_na=False)
+        self.assertEqual(
+            list(df.columns),
+            ["ID_UNIQUE_CLUSTER", "cluster_tag", "RIGHT_ASCENSION_CLUSTER", "DECLINATION_CLUSTER",
+             "Z_CLUSTER", "SNR_CLUSTER", "DETECTION"],
+        )
+        self.assertEqual(df["ID_UNIQUE_CLUSTER"].tolist(), self.ids(self.snr_desc))
+        self.assertEqual(df["cluster_tag"].tolist(), ["", "", "good"] + [""] * 9)
+        # Full catalog precision, not the rounded text of the table; missing values empty
+        self.assertEqual(float(df["RIGHT_ASCENSION_CLUSTER"][0]), self.merged["RIGHT_ASCENSION_CLUSTER"][10])
+        self.assertEqual(df["SNR_CLUSTER"].iloc[-1], "")
+
+        by_id = [{"column_id": "ID_UNIQUE_CLUSTER", "direction": "asc"}]
+        df = pd.read_csv(io.StringIO(self.export(sort_by=by_id)[0]["content"]))
+        self.assertEqual(df["ID_UNIQUE_CLUSTER"].tolist(), self.ids(range(12)))
+
+    def test_export_without_a_render_says_so(self):
+        self.assertEqual(self.export(meta=None), (no_update, bc.NOT_RENDERED))
+        self.assertEqual(self.export(clicks=0), (no_update, no_update))
 
     def test_rows_are_cached_across_pages_and_steps(self):
         self.call("browse-mode-switch.value")

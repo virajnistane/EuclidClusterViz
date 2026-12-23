@@ -36,6 +36,7 @@ The table follows the algorithm of the map on screen. If you change the algorith
 |---|---|---|
 | `#` | — | Position of the row in the current order (1-based) |
 | ID | `ID_UNIQUE_CLUSTER` | integer |
+| Tag | — | `Good`, `Bad` or `Dubious`; empty when the cluster is not tagged |
 | Cross ID | `CROSS_ID_CLUSTER` | integer |
 | RA | `RIGHT_ASCENSION_CLUSTER` | 5 decimals |
 | Dec | `DECLINATION_CLUSTER` | 5 decimals |
@@ -46,6 +47,14 @@ The table follows the algorithm of the map on screen. If you change the algorith
 | Det | `DET_CODE_NB` | `PZWAV` (2), `AMICO` (1), any other code as text |
 
 Only the columns whose field is in the catalog are shown. Missing or NaN values appear as `—`.
+
+### Tags
+
+A tagged cluster shows its tag in the **Tag** column, and its whole row is tinted in the tag's colour: green for good, red for bad, yellow for dubious. The table updates as soon as a tag is added, changed or removed, whether from the quick-tag buttons, the `G` / `B` / `D` keys, the tagging panel or the right-click menu, and stays on the page shown. If the current cluster is tagged, its row keeps the tag colour and is marked by bold text and blue lines above and below.
+
+Sort on **Tag** to bring tagged clusters together; untagged ones come last. While sorted this way, a new tag can move the current cluster to another page, and the table follows it.
+
+A tag is matched on the cluster ID and its sky position, so a tag made in the PZWAV catalog does not appear on an AMICO cluster that has the same ID. Tags last for the browser session; save them from **Cluster Tools → Tagging and export**.
 
 ### Sorting
 
@@ -61,6 +70,18 @@ Click a column header to sort on it, and click again to change direction. One co
 The toolbar summary reads, for example, `1243 clusters · sorted by SNR_CLUSTER ↓ · 7 / 1243`. It gives the number of listed clusters, the sort (or "catalog order") and the position of the current cluster once one is selected.
 
 The table shows **15 rows per page**, all visible without scrolling inside the table. Use the page controls under the table to move between pages. The current cluster's row is highlighted.
+
+---
+
+## Exporting the Table
+
+**Export CSV** in the toolbar downloads the table through the browser as `clusters_<algorithm>_<date>_<time>.csv`.
+
+- It holds **every** listed cluster, not only the page shown, in the current sort order.
+- Columns are those of the table under their catalog names, plus `cluster_tag` (`good`, `bad`, `dubious` or empty) after the ID. The detection algorithm is written as `DETECTION` (`PZWAV` / `AMICO`). The `#` column is left out.
+- Values have full catalog precision, not the rounding of the table. Missing values are empty.
+
+To save only the tagged clusters, with all their catalog columns, use **Save tagged CSV** in the tagging panel.
 
 ---
 

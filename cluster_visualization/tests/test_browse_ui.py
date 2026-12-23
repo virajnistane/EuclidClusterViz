@@ -28,6 +28,8 @@ BROWSE_IDS = (
     "browse-prev-btn",
     "browse-next-btn",
     "browse-summary",
+    "browse-export-btn",
+    "browse-export-download",
     "browse-state-store",
     "browse-focus-store",
     "browse-key-store",
@@ -77,7 +79,8 @@ class BrowseLayoutTest(unittest.TestCase):
         _panel, parents = self.found["browse-panel"]
         for view in ("plotly-view-container", "globe-view-container", "aladin-view-container"):
             self.assertNotIn(view, parents)
-        for child in ("browse-table", "browse-prev-btn", "browse-next-btn", "browse-summary"):
+        for child in ("browse-table", "browse-prev-btn", "browse-next-btn", "browse-summary",
+                      "browse-export-btn"):
             self.assertIn("browse-panel", self.found[child][1])
 
     def test_table_sorts_and_pages_on_the_server(self):
