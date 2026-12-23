@@ -1994,12 +1994,13 @@ class UICallbacks:
                 // Markers within 2×FOV, one Aladin layer per kind of marker in the figure's
                 // order. Styles come from the traces, so both views draw the same markers:
                 // {name, color, styles: [{style, under}], pts: [{ra, dec, name, s}]}, with s
-                // the point's index in styles.
+                // the point's index in styles. The ZP and RS sets of compared members also have
+                // set on the layer, and shared on the points that are in both sets.
                 var layers = [], layerByKey = {}, styleIndex = {};
                 // Yellow halo and white outline traces come just before their cluster trace,
                 // in its legend group: drawn under its markers, not as sources of their own
                 var pendingUnder = [];
-                function addMarkers(key, name, color, trace, label, under) {
+                function addMarkers(key, name, color, trace, label, under, member) {
                     var xs = arr(trace.x), ys = arr(trace.y);
                     var styleOf = MS.styler(trace.marker);
                     var underOf = (under || []).map(function(t) { return MS.styler(t.marker); });
@@ -2015,6 +2016,7 @@ class UICallbacks:
                         if (!layer) {
                             layer = layerByKey[key] = {name: name, color: color || style.stroke,
                                                        styles: [], pts: []};
+                            if (member) layer.set = member.member_set;
                             styleIndex[key] = {};
                             layers.push(layer);
                         }
@@ -2023,7 +2025,9 @@ class UICallbacks:
                             s = styleIndex[key][styleKey] = layer.styles.length;
                             layer.styles.push(entry);
                         }
-                        layer.pts.push({ra: ra, dec: dec, name: label(i), s: s});
+                        var pt = {ra: ra, dec: dec, name: label(i), s: s};
+                        if (member && (member.shared || [])[i]) pt.shared = true;
+                        layer.pts.push(pt);
                     }
                 }
                 var maskPolygons = [];  // [[ra,dec], ...] per polygon segment (kept for legacy)
@@ -2109,7 +2113,8 @@ class UICallbacks:
                             {color: meta.color, line: Object.assign({}, trace.marker.line, {color: meta.color})})};
                         var membersName = set ? 'Members ' + set.toUpperCase() : 'Members';
                         if (shown) addMarkers('members:' + (set || ''), membersName, null, drawn,
-                                              function(i) { return textAt(i) || 'Member'; });
+                                              function(i) { return textAt(i) || 'Member'; },
+                                              null, set ? meta : null);
                     } else if (name === '__selected_cluster__') {
                         if (shown) addMarkers('selected', 'Selected cluster', null, trace, textAt);
                     }
@@ -2402,21 +2407,36 @@ class UICallbacks:
 
                         // One catalog per marker layer, drawn as on the standard map: each
                         // source gets the canvas of its own style (ui/marker_style.js)
+                        var compare = window.cvMemberCompare;  // ui/member_compare.js
+                        var memberLayers = [];
                         (data.layers || []).forEach(function(layer) {
                             var canvases = layer.styles.map(function(e) {
                                 return window.cvMarkerStyle.draw(e.style, e.under);
                             });
+                            // Compared members: a grey version too, for the hover highlight
+                            var greys = (layer.set && compare) ? layer.styles.map(function(e) {
+                                return window.cvMarkerStyle.draw(
+                                    Object.assign({}, e.style, {stroke: compare.GREY}), e.under);
+                            }) : null;
                             var widest = canvases.reduce(function(w, c) { return Math.max(w, c.width); }, 0);
                             var cat = A.catalog({name: layer.name, color: layer.color, sourceSize: widest,
                                                  shape: function(source) { return source.cvCanvas; }});
-                            cat.addSources(layer.pts.map(function(p) {
+                            var sources = layer.pts.map(function(p) {
                                 var src = A.source(p.ra, p.dec, {name: p.name || ''});
                                 src.cvCanvas = canvases[p.s];
+                                if (greys) {
+                                    src.cvSet = layer.set;
+                                    src.cvShared = !!p.shared;
+                                    src.cvGrey = greys[p.s];
+                                }
                                 return src;
-                            }));
+                            });
+                            cat.addSources(sources);
+                            if (greys) memberLayers.push({set: layer.set, catalog: cat, sources: sources});
                             aladin.addCatalog(cat);
                             reg.catalogs.push(cat);
                         });
+                        if (compare) compare.setAladinLayers(memberLayers);
                     }
 
                     var doInit = function() {
@@ -2501,6 +2521,16 @@ class UICallbacks:
                                         }
                                     });
                                 } catch(e) {}
+
+                                // "ZP vs. RS" members: hovering one greys the other set
+                                var compare = window.cvMemberCompare;
+                                if (compare) {
+                                    inst.on('objectHovered', compare.aladinHover);
+                                    inst.on('objectHoveredStop', compare.aladinHoverStop);
+                                    divEl.addEventListener('mouseleave', function() {
+                                        compare.highlightAladin(null);
+                                    });
+                                }
 
                                 window._aladinStage = 'adding catalogs';
                                 clearTimeout(window._setupCatalogsTimer);

@@ -225,6 +225,8 @@ After init, `setupCatalogs(aladin)` is called. It:
 
 **Live updates.** While Aladin is open, a change of the figure (a new colour or size, CATRED or members loaded, another selected cluster) redraws the markers without moving the Aladin view. The view is recentred only when the standard map's own view changes or Aladin is opened again.
 
+**ZP vs. RS members.** Hovering a member greys the other set, as on the standard map. The bridge gives each of these sources a second, grey canvas and passes Aladin's `objectHovered` / `objectHoveredStop` events to `window.cvMemberCompare` (`ui/member_compare.js`), which swaps the canvases without rebuilding the layers. A redraw of the markers starts again with both sets in colour.
+
 To add a marker symbol, add its shape to `trace()` in `ui/marker_style.js`; unknown symbols are drawn as circles.
 
 The data in `aladin-overlay-data-store` has this shape (`s` is the point's index in `styles`):

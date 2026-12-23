@@ -9,6 +9,10 @@
  * in the members panel ([data-member-set]) highlights it too.
  *
  * Colours are changed in the browser only (Plotly.restyle), never in the Dash figure.
+ *
+ * The Aladin view does the same with its own layers: the bridge in callbacks/ui_callbacks.py
+ * hands over the two member layers (setAladinLayers) and Aladin's hover events. Each source
+ * carries cvSet, cvShared, and its marker in the set's colour (cvCanvas) and in grey (cvGrey).
  */
 (function () {
     'use strict';
@@ -86,6 +90,47 @@
         return true;
     }
 
+    // --- Aladin view ---
+    var aladin = {layers: [], set: null, hovered: null, timer: null};
+
+    // layers: [{set, catalog, sources}], just drawn in their own colours
+    function setAladinLayers(layers) {
+        clearTimeout(aladin.timer);
+        aladin = {layers: layers || [], set: null, hovered: null, timer: null};
+    }
+
+    function highlightAladin(set) {
+        clearTimeout(aladin.timer);
+        if (set && !aladin.layers.some(function (l) { return l.set === set; })) set = null;
+        if (set === aladin.set) return;
+        aladin.set = set;
+        aladin.layers.forEach(function (layer) {
+            var own = !set || layer.set === set;
+            layer.sources.forEach(function (s) { s.setImage(own ? s.cvCanvas : s.cvGrey); });
+            layer.catalog.reportChange();
+        });
+    }
+
+    function restoreAladinSoon() {
+        clearTimeout(aladin.timer);
+        if (aladin.set) aladin.timer = setTimeout(function () { highlightAladin(null); }, RESTORE_MS);
+    }
+
+    function aladinHover(source) {
+        aladin.hovered = source;
+        if (!source.cvSet) return restoreAladinSoon();
+        clearTimeout(aladin.timer);
+        if (!source.cvShared) highlightAladin(source.cvSet);
+    }
+
+    // Aladin reports the newly hovered source before the one that was left: only leaving the
+    // last hovered one means that the pointer is on no marker
+    function aladinHoverStop(source) {
+        if (source !== aladin.hovered) return;
+        aladin.hovered = null;
+        restoreAladinSoon();
+    }
+
     function graph() {
         var host = document.getElementById('cluster-plot');
         if (!host) return null;
@@ -102,7 +147,10 @@
         function onCount(on) {
             return function (event) {
                 var el = event.target && event.target.closest && event.target.closest('[data-member-set]');
-                if (el) highlight(graph(), on ? el.getAttribute('data-member-set') : null);
+                if (!el) return;
+                var set = on ? el.getAttribute('data-member-set') : null;
+                highlight(graph(), set);
+                highlightAladin(set);
             };
         }
         document.addEventListener('mouseover', onCount(true));
@@ -112,7 +160,9 @@
     }
 
     var api = {GREY: GREY, nextSet: nextSet, changes: changes, highlight: highlight,
-               attach: attach, attachWhenReady: attachWhenReady};
+               attach: attach, attachWhenReady: attachWhenReady,
+               setAladinLayers: setAladinLayers, highlightAladin: highlightAladin,
+               aladinHover: aladinHover, aladinHoverStop: aladinHoverStop};
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
     if (typeof window !== 'undefined') window.cvMemberCompare = api;
     if (typeof document !== 'undefined' && document.addEventListener) watchCounts();

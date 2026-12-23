@@ -286,8 +286,7 @@ Bottom → Top:
 - Hovering a member highlights its set and greys the other; both colours return
   when the pointer is on no member. A galaxy in both sets does not
   change the highlight. Hovering the ZP or RS count in the panel highlights that set
-- The highlight is for the standard view (`ui/member_compare.js`); Aladin shows both
-  sets in their own colours
+- The highlight works in the standard view and in Aladin (`ui/member_compare.js`)
 
 ### **Main Plot Filtering**
 - SNR and redshift filters apply to cluster selection

@@ -302,6 +302,78 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(got["reentry"], full)
 
 
+MEMBER_HOVER = r"""
+window.cvMemberCompare = require(input.comparePath);
+let cats = [], redraws = 0, moves = 0;
+const events = {}, leave = [];
+global.A = window.A = {
+    source: (ra, dec, data) => ({ra, dec, data, setImage(c) { this.image = c; }}),
+    catalog: o => ({o, reportChange() { redraws++; },
+                    addSources(s) { this.sources = s; s.forEach(x => x.setImage(o.shape(x))); }}),
+    aladin: () => ({on(e, f) { events[e] = f; }, gotoRaDec() { moves++; }, setFov() {}, setImageSurvey() {},
+                    addCatalog: c => { cats.push(c); }, removeLayer: c => { cats = cats.filter(x => x !== c); }}),
+};
+els['aladin-div'].addEventListener = (e, f) => { if (e === 'mouseleave') leave.push(f); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const colors = () => cats.map(c => [...new Set(c.sources.map(
+    s => s.image.calls.filter(x => x[0] === '=strokeStyle').pop()[1]))].join());
+const draw = async (data, trigger) => { triggeredBy(trigger); bridge(build(data)[2], 'aladin'); await wait(90); };
+await draw(input.traces, 'view-mode-store.data');
+const at = (c, i) => cats[c].sources[i];
+let last = null;
+const hover = (c, i) => {  // Aladin reports the new source before it leaves the old one
+    const next = c === null ? null : at(c, i);
+    if (next) events.objectHovered(next);
+    if (last) events.objectHoveredStop(last);
+    last = next;
+    return colors();
+};
+const out = {names: cats.map(c => c.o.name), start: colors()};
+out.sharedFirst = hover(1, 0);
+out.zp = hover(1, 1);
+out.next = hover(1, 2); await wait(200); out.nextLater = colors();
+out.shared = hover(2, 0); await wait(200); out.sharedLater = colors();
+out.rs = hover(2, 1);
+hover(null); await wait(200); out.empty = colors();
+hover(1, 1); hover(0, 0); await wait(200); out.cluster = colors();
+hover(1, 1); leave[0](); out.left = colors();
+hover(2, 1); redraws = 0;
+await draw(input.bigger, 'cluster-plot.figure'); out.redrawn = colors(); last = null;
+out.after = hover(1, 1); out.redraws = redraws; out.moves = moves;
+return out;
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node not installed")
+class MemberHoverTest(unittest.TestCase):
+    """"ZP vs. RS" members in Aladin: hovering a member greys the other set."""
+
+    @staticmethod
+    def traces(size):
+        def member_set(label, color):
+            return go.Scattergl(
+                x=RA, y=DEC, mode="markers", name=f"Members (ID 4) {label}",
+                marker=dict(symbol="diamond-wide-open", size=size, color=color,
+                            line=dict(width=1.5, color=color)),
+                meta=dict(member_set=label.lower(), color=color, shared=[True, False, False]))
+        return as_sent(cluster_trace("Merged PZWAV", "x-thin", ["red"] * 3),
+                       member_set("ZP", "#FF8C00"), member_set("RS", "#00BFFF"))
+
+    def test_hover(self):
+        got = run_js(MEMBER_HOVER, traces=self.traces(10), bigger=self.traces(14),
+                     comparePath=str(PKG / "ui" / "member_compare.js"))
+        grey = "#c4c8cc"
+        own, zp, rs = (["red", "#FF8C00", "#00BFFF"], ["red", "#FF8C00", grey], ["red", grey, "#00BFFF"])
+        self.assertEqual(got["names"], ["PZWAV Clusters", "Members ZP", "Members RS"])
+        for key in ("start", "sharedFirst", "empty", "cluster", "left", "redrawn"):
+            self.assertEqual(got[key], own, key)
+        for key in ("zp", "next", "nextLater", "shared", "sharedLater", "after"):
+            self.assertEqual(got[key], zp, key)
+        self.assertEqual(got["rs"], rs)
+        self.assertGreater(got["redraws"], 0)
+        self.assertEqual(got["moves"], 0)
+
+
 class OpenMarkerColourTest(unittest.TestCase):
     """Plotly draws "-open" symbols in marker.color and ignores line.color."""
 
