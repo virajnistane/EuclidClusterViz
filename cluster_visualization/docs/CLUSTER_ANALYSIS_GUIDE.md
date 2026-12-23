@@ -18,7 +18,7 @@ The Cluster Analysis tab provides dedicated tools for in-depth analysis of indiv
 
 ### 1. **Mosaic Cutouts**
 
-Generate MER mosaic image cutouts centered on the selected cluster.
+Generate MER mosaic image cutouts (VIS band) centered on the selected cluster.
 
 #### **How to Use**
 1. Select a cluster in the main plot

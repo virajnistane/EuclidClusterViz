@@ -128,11 +128,11 @@ class TabContent:
                     dbc.Col(
                         [
                             html.Div("Source", className="form-label tool-label"),
-                            html.Div("MER mosaic", className="tool-static"),
+                            html.Div("MER mosaic (VIS)", className="tool-static"),
                             # Only one cutout source exists; kept for the callbacks that read it
                             dbc.Select(
                                 id="tab-cutout-type",
-                                options=[{"label": "MER Mosaic", "value": "mermosaic"}],
+                                options=[{"label": "MER mosaic (VIS)", "value": "mermosaic"}],
                                 value="mermosaic",
                                 style={"display": "none"},
                             ),
