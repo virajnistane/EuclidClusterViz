@@ -119,6 +119,8 @@
         case 'diamond': poly([[0, -d], [d, 0], [0, d], [-d, 0]]); break;
         case 'diamond-wide':
             poly([[0, -0.7 * r], [1.4 * r, 0], [0, 0.7 * r], [-1.4 * r, 0]]); break;
+        case 'diamond-tall':
+            poly([[0, -1.4 * r], [0.7 * r, 0], [0, 1.4 * r], [-0.7 * r, 0]]); break;
         case 'triangle-up': poly([[-t, r / 2], [t, r / 2], [0, -r]]); break;
         case 'triangle-down': poly([[-t, -r / 2], [t, -r / 2], [0, r]]); break;
         case 'star': poly(ring(1.4 * r, 1.4 * 0.382 * r, 5)); break;

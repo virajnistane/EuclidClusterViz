@@ -17,6 +17,7 @@ The plot has one overlaid histogram per galaxy set that is on the map in the cur
 | **CATRED MER tiles** | `CATRED … - MER Tile` | The CATRED render (zoomed in) |
 | **CATRED box** | `CATRED … - Boxed` | Cluster Tools → CATRED box |
 | **Members (ID n)** | `Members (ID n) …` | Cluster Tools → cluster members |
+| **Members (ID n) ZP**, **Members (ID n) RS** | the same names | Cluster members with the **ZP vs. RS** filter: one histogram per branch |
 
 - **Only the current view.** A galaxy counts only if it lies inside the map's current RA / Dec axis range. Pan or zoom and the counts change.
 - **Legend toggles.** A set hidden on the map by clicking its legend entry is left out of the histogram.

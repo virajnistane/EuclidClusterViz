@@ -1055,9 +1055,12 @@ class UICallbacks:
                     if (trace.name && trace.name.indexOf('Members (ID') === 0) {
                         changed = true;
                         var marker = Object.assign({}, trace.marker);
-                        if (markerColor) {
-                            marker.color = markerColor;
-                            marker.line = Object.assign({}, marker.line, {color: markerColor});
+                        // The ZP and RS sets of a comparison keep their own colours
+                        var ownColor = trace.meta && trace.meta.member_set ? trace.meta.color : null;
+                        var color = ownColor || markerColor;
+                        if (color) {
+                            marker.color = color;
+                            marker.line = Object.assign({}, marker.line, {color: color});
                         }
                         if (hasSize) {
                             marker.size = size;
@@ -1075,6 +1078,16 @@ class UICallbacks:
             Input("tab-members-marker-size", "value"),
             State("cluster-plot", "figure"),
             prevent_initial_call=True,
+        )
+
+        # "ZP vs. RS": hovering a member highlights its set (ui/member_compare.js)
+        self.app.clientside_callback(
+            """
+            function(figure) {
+                if (window.cvMemberCompare) window.cvMemberCompare.attachWhenReady(20);
+            }
+            """,
+            Input("cluster-plot", "figure"),
         )
 
     def _setup_collapsible_callbacks(self):
@@ -2088,7 +2101,14 @@ class UICallbacks:
                             });
                         }
                     } else if (isMembers) {
-                        if (shown) addMarkers('members', 'Members', null, trace,
+                        // "ZP vs. RS": a layer per set, in its own colour even while the
+                        // hover highlight greys it on the map
+                        var meta = trace.meta || {}, set = meta.member_set;
+                        var drawn = !set ? trace : {x: trace.x, y: trace.y, marker: Object.assign(
+                            {}, trace.marker,
+                            {color: meta.color, line: Object.assign({}, trace.marker.line, {color: meta.color})})};
+                        var membersName = set ? 'Members ' + set.toUpperCase() : 'Members';
+                        if (shown) addMarkers('members:' + (set || ''), membersName, null, drawn,
                                               function(i) { return textAt(i) || 'Member'; });
                     } else if (name === '__selected_cluster__') {
                         if (shown) addMarkers('selected', 'Selected cluster', null, trace, textAt);

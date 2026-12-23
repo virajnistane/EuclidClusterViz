@@ -260,10 +260,16 @@ class TabContent:
                     {"label": "Off", "value": "none"},
                     {"label": "ZP", "value": "zp"},
                     {"label": "RS", "value": "rs"},
+                    {"label": "ZP vs. RS", "value": "compare"},
                 ],
                 value="none",
                 inline=True,
                 className="mb-1",
+            ),
+            html.Small(
+                "ZP vs. RS shows both sets at the same threshold, ZP in orange and RS in blue "
+                "(the marker colour above is not used). Hover a member to highlight its set.",
+                className="control-help",
             ),
             dbc.Collapse(
                 html.Div(

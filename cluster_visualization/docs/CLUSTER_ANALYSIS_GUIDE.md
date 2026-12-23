@@ -273,6 +273,22 @@ Bottom → Top:
   members filter (PMEM / magnitude / radius) keeps each member's PHZ_MEDIAN, so
   the members histogram matches the filtered markers
 
+### **Comparing ZP and RS Members**
+- In **Cluster members → Membership probability (PMEM)**, choose **ZP vs. RS**, set
+  "Keep members with PMEM above" and press "Show members" or "Apply member filters"
+- Both sets are drawn at the same threshold: `PMEM_ZP` above it as wide orange
+  diamonds, `PMEM_RS` above it as tall blue diamonds (the colours of the radius
+  circles). A galaxy in both sets has both markers
+- The magnitude and radius filters, if on, cut both sets equally. The marker size
+  applies to both; the marker colour is not used
+- The panel lists the ZP and RS counts, how many are in both, and how many are in
+  one only
+- Hovering a member highlights its set and greys the other; both colours return
+  when the pointer is on no member. A galaxy in both sets does not
+  change the highlight. Hovering the ZP or RS count in the panel highlights that set
+- The highlight is for the standard view (`ui/member_compare.js`); Aladin shows both
+  sets in their own colours
+
 ### **Main Plot Filtering**
 - SNR and redshift filters apply to cluster selection
 - Filtered clusters remain selectable for analysis

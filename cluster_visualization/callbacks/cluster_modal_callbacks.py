@@ -44,6 +44,18 @@ from cluster_visualization.utils.magnitude import Magnitude
 # An explicit Any-typed alias preserves runtime behavior and silences those diagnostics.
 dbc: Any = _dbc
 
+# "ZP vs. RS" members: one trace per PMEM branch, in the colour of its radius circle
+MEMBER_SETS: Dict[str, Dict[str, str]] = {
+    "zp": {"label": "ZP", "color": "#FF8C00", "symbol": "diamond-wide-open"},
+    "rs": {"label": "RS", "color": "#00BFFF", "symbol": "diamond-tall-open"},
+}
+
+# Per-member columns, in the order _fetch_member_radec returns them
+MEMBER_COLUMNS = (
+    "ra", "dec", "phz_pdf", "phz_mode_1", "phz_median", "phz_70_int",
+    "pmem_zp", "pmem_rs", "flux_h_unif",
+)
+
 
 class ClusterModalCallbacks:
     """Handles cluster modal and action callbacks"""
@@ -71,6 +83,9 @@ class ClusterModalCallbacks:
 
         # Store selected cluster data
         self.selected_cluster = None
+        # {cluster ID: MEMBER_COLUMNS of all its members}, for the cluster whose members were
+        # shown last: what the member filters start from
+        self.members_full = {}
 
         self.setup_callbacks()
 
@@ -2227,6 +2242,7 @@ class ClusterModalCallbacks:
         def clear_members_server_state(n_clicks):
             if not n_clicks:
                 return dash.no_update
+            self.members_full = {}
             if self.catred_handler and self.catred_handler.current_catred_data:
                 keys_to_remove = [k for k in self.catred_handler.current_catred_data if k.startswith("Members (ID")]
                 for k in keys_to_remove:
@@ -2379,9 +2395,21 @@ class ClusterModalCallbacks:
         )
 
     def _build_members_trace(self, ra, dec, cluster_id, color="#000000", size=10,
-                             pmem_zp=None, pmem_rs=None, phz_median=None):
+                             pmem_zp=None, pmem_rs=None, phz_median=None,
+                             member_set=None, shared=None):
         """Build a Scattergl trace for member galaxies; ``phz_median`` (one per member)
-        goes in ``meta`` for the Galaxy z histogram and in the hover."""
+        goes in ``meta`` for the Galaxy z histogram and in the hover.
+
+        ``member_set`` ("zp" or "rs") makes it one set of the "ZP vs. RS" comparison: it is
+        named after the branch, takes its colour and symbol, and ``shared`` says which
+        members are in both sets (read by ui/member_compare.js)."""
+        name, symbol = f"Members (ID {int(cluster_id)})", "diamond-wide-open"
+        set_meta = {}
+        if member_set:
+            spec = MEMBER_SETS[member_set]
+            name, symbol, color = f"{name} {spec['label']}", spec["symbol"], spec["color"]
+            set_meta = {"member_set": member_set, "color": color,
+                        "shared": [bool(v) for v in (shared if shared is not None else [])]}
         n = len(ra)
         zp = pmem_zp if pmem_zp is not None and len(pmem_zp) == n else [float("nan")] * n
         rs = pmem_rs if pmem_rs is not None and len(pmem_rs) == n else [float("nan")] * n
@@ -2401,8 +2429,8 @@ class ClusterModalCallbacks:
             x=ra.tolist(),
             y=dec.tolist(),
             mode="markers",
-            marker=dict(symbol="diamond-wide-open", size=size, color=color, line=dict(width=1.5, color=color)),
-            name=f"Members (ID {int(cluster_id)})",
+            marker=dict(symbol=symbol, size=size, color=color, line=dict(width=1.5, color=color)),
+            name=name,
             customdata=customdata,
             hovertemplate=(
                 "RA: %{x:.4f}<br>"
@@ -2412,8 +2440,83 @@ class ClusterModalCallbacks:
                 "PHZ_MEDIAN: %{customdata[2]}<br>"
                 "<extra></extra>"
             ),
-            meta=phz_meta(phz),
+            meta={**(phz_meta(phz) or {}), **set_meta} or None,
         )
+
+    def _members_keep(self, cols, branch, pmem_threshold, mag_filter_on, radius_filter_mode):
+        """Row indices of the members that pass the filters.
+
+        ``cols`` holds MEMBER_COLUMNS; ``branch`` ("zp", "rs" or None) is the PMEM branch cut
+        at ``pmem_threshold``. A member without a value a filter needs is dropped by it."""
+        ra = np.asarray(cols["ra"], dtype=float)
+        dec = np.asarray(cols["dec"], dtype=float)
+        keep = np.ones(len(ra), dtype=bool)
+
+        if branch in MEMBER_SETS and pmem_threshold is not None:
+            keep &= np.asarray(cols[f"pmem_{branch}"], dtype=float) > pmem_threshold  # NaN: False
+
+        # Magnitude limit at each member's redshift
+        maglim = self.richcl_maglim_handler
+        if mag_filter_on and maglim and maglim.available:
+            rows = np.flatnonzero(keep)
+            mags = Magnitude.flux_to_magnitude(
+                np.array(cols["flux_h_unif"], dtype=float)[rows], "H", "muJy")
+            for i, mag in zip(rows, mags):
+                z = float(cols["phz_median"][i])
+                keep[i] = mag == mag and z == z and mag <= maglim.get_maglim(z)
+
+        if radius_filter_mode in ("zp", "rs") and self.selected_cluster:
+            record = self.selected_cluster.get("merged_record") or {}
+            cl_ra, cl_dec = self.selected_cluster.get("ra"), self.selected_cluster.get("dec")
+            try:
+                r_deg = float(record.get(f"RADIUS_{radius_filter_mode.upper()}")) / 60.0
+            except (TypeError, ValueError):
+                r_deg = float("nan")
+            if r_deg > 0 and cl_ra is not None and cl_dec is not None:
+                cos_dec = np.cos(np.radians(float(cl_dec))) or 1.0
+                keep &= np.hypot((ra - float(cl_ra)) * cos_dec, dec - float(cl_dec)) <= r_deg
+
+        return np.flatnonzero(keep)
+
+    def _member_traces(self, cols, cluster_id, filter_mode, pmem_threshold, mag_filter_on,
+                       radius_filter_mode, color, size):
+        """(traces, click data by trace name, row indices by set) for a filter mode.
+
+        One trace (set None), or one per PMEM branch with ``filter_mode`` "compare"; an empty
+        set has no trace. The click data holds the rows drawn, in their order: a click is
+        looked up by its point number."""
+        compare = filter_mode == "compare"
+        rows = {
+            member_set: self._members_keep(
+                cols, member_set if compare else filter_mode, pmem_threshold, mag_filter_on,
+                radius_filter_mode)
+            for member_set in (MEMBER_SETS if compare else (None,))
+        }
+        both = set.intersection(*(set(r.tolist()) for r in rows.values()))
+        traces, clicks = [], {}
+        for member_set, keep in rows.items():
+            if len(keep) == 0:
+                continue
+            drawn = {key: [cols[key][i] for i in keep] for key in MEMBER_COLUMNS}
+            trace = self._build_members_trace(
+                np.array(drawn["ra"]), np.array(drawn["dec"]), cluster_id, color=color, size=size,
+                pmem_zp=drawn["pmem_zp"], pmem_rs=drawn["pmem_rs"], phz_median=drawn["phz_median"],
+                member_set=member_set, shared=[i in both for i in keep.tolist()],
+            )
+            traces.append(trace)
+            clicks[trace.name] = drawn
+        return traces, clicks, rows
+
+    def _store_member_clicks(self, cluster_id, clicks):
+        """Replace the click data of a cluster's members traces."""
+        if not self.catred_handler:
+            return
+        if self.catred_handler.current_catred_data is None:
+            self.catred_handler.current_catred_data = {}
+        data = self.catred_handler.current_catred_data
+        for name in [n for n in data if n.startswith(f"Members (ID {int(cluster_id)})")]:
+            del data[name]
+        data.update(clicks)
 
     def _build_radius_shapes(self, existing_shapes):
         """Return updated shapes list: preserve non-radius shapes, add RADIUS_ZP/RS circles."""
@@ -2458,8 +2561,6 @@ class ClusterModalCallbacks:
     def _setup_cluster_members_callback(self):
         """Setup callbacks for Cluster Members buttons in modal and tab."""
 
-        MEMBER_Z_COL = "phz_median"  # cache key for per-member redshift; change here to switch column
-
         def _query_members(algorithm):
             """Return (matched_array, data_dict, error_msg_or_None)."""
             if not self.selected_cluster:
@@ -2482,7 +2583,32 @@ class ClusterModalCallbacks:
                 return None, None, f"Invalid cluster ID: {exc}"
             return matched, data, None
 
-        def _members_alert(n_table, n_plotted, cluster_id):
+        def _comparison_counts(rows):
+            """ZP and RS counts (hover highlights the set on the map) and their overlap."""
+            zp, rs = (set(rows[s].tolist()) for s in ("zp", "rs"))
+
+            def count(member_set, n):
+                spec = MEMBER_SETS[member_set]
+                return html.Span(
+                    [
+                        html.Span("◆ ", style={"color": spec["color"]}, **{"aria-hidden": "true"}),
+                        html.Span(f"{spec['label']}: ", className="fw-bold"),
+                        f"{n}",
+                    ],
+                    className="me-3",
+                    title=f"Hover to highlight the {spec['label']} members on the map",
+                    tabIndex=0,
+                    style={"cursor": "help"},
+                    **{"data-member-set": member_set},
+                )
+
+            return [
+                html.Div([count("zp", len(zp)), count("rs", len(rs))]),
+                html.Div(f"In both: {len(zp & rs)} · ZP only: {len(zp - rs)} · RS only: {len(rs - zp)}"),
+            ]
+
+        def _members_alert(n_table, rows, cluster_id):
+            n_plotted = len(set().union(*(r.tolist() for r in rows.values())))
             logger.info(f"Members of cluster {int(cluster_id)}: {n_table} in catalog, {n_plotted} plotted")
             content = [
                 html.Div([
@@ -2498,6 +2624,8 @@ class ClusterModalCallbacks:
                     ),
                 ]),
             ]
+            if "zp" in rows:
+                content += _comparison_counts(rows)
             return dbc.Alert(
                 [html.Strong(f"Cluster ID {int(cluster_id)} — "), *content],
                 color="success" if n_table > 0 else "info",
@@ -2544,104 +2672,24 @@ class ClusterModalCallbacks:
             matched_arr = cast(np.ndarray, matched)
             n_table = len(matched_arr)
             if n_table == 0 or "OBJECT_ID" not in (matched_arr.dtype.names or ()): 
-                return _members_alert(n_table, 0, cluster_id), dash.no_update, dash.no_update, dash.no_update, dash.no_update
-            ra, dec, phz_pdf, phz_mode1, z_member, phz_70int, pmem_zp, pmem_rs, flux_h_unif = self._fetch_member_radec(matched_arr["OBJECT_ID"], data, matched=matched_arr)
-            trace_name = f"Members (ID {int(cluster_id)})"
-            if self.catred_handler:
-                if self.catred_handler.current_catred_data is None:
-                    self.catred_handler.current_catred_data = {}
-                self.catred_handler.current_catred_data[trace_name] = {
-                    "ra": ra.tolist(), "dec": dec.tolist(),
-                    "phz_pdf": phz_pdf, "phz_mode_1": phz_mode1,
-                    MEMBER_Z_COL: list(z_member), "phz_70_int": phz_70int,
-                    "pmem_zp": list(pmem_zp),
-                    "pmem_rs": list(pmem_rs),
-                    "flux_h_unif": list(flux_h_unif),
-                }
-            # Apply PMEM filter
-            if filter_mode in ("zp", "rs") and pmem_threshold is not None:
-                pmem_vals = pmem_zp if filter_mode == "zp" else pmem_rs
-                keep = np.array([
-                    i for i, v in enumerate(pmem_vals)
-                    if not (v != v) and v > pmem_threshold
-                ], dtype=int)
-                if len(keep) > 0:
-                    ra = ra[keep]
-                    dec = dec[keep]
-                    pmem_zp = [pmem_zp[i] for i in keep]
-                    pmem_rs = [pmem_rs[i] for i in keep]
-                    flux_h_unif = [flux_h_unif[i] for i in keep]
-                    z_member = [z_member[i] for i in keep]
-                    phz_pdf = [phz_pdf[i] for i in keep]
-                    phz_mode1 = [phz_mode1[i] for i in keep]
-                    phz_70int = [phz_70int[i] for i in keep]
-                else:
-                    ra = np.array([])
-            # Apply magnitude filter (per-member redshift)
-            if len(ra) > 0 and mag_filter_on and self.richcl_maglim_handler and self.richcl_maglim_handler.available:
-                flux_arr = np.array(flux_h_unif)
-                mags = Magnitude.flux_to_magnitude(flux_arr.copy(), "H", "muJy")
-                mag_keep = np.array([
-                    i for i, (m, z) in enumerate(zip(mags, z_member))
-                    if not (m != m) and not (z != z)
-                    and m <= self.richcl_maglim_handler.get_maglim(float(z))
-                ], dtype=int)
-                if len(mag_keep) > 0:
-                    ra = ra[mag_keep]
-                    dec = dec[mag_keep]
-                    pmem_zp = [pmem_zp[i] for i in mag_keep]
-                    pmem_rs = [pmem_rs[i] for i in mag_keep]
-                    flux_h_unif = [flux_h_unif[i] for i in mag_keep]
-                    z_member = [z_member[i] for i in mag_keep]
-                    phz_pdf = [phz_pdf[i] for i in mag_keep]
-                    phz_mode1 = [phz_mode1[i] for i in mag_keep]
-                    phz_70int = [phz_70int[i] for i in mag_keep]
-                else:
-                    ra = np.array([])
-            # Apply radius filter
-            if len(ra) > 0 and radius_filter_mode in ("zp", "rs") and self.selected_cluster:
-                import math
-                r_key = "RADIUS_ZP" if radius_filter_mode == "zp" else "RADIUS_RS"
-                rec = self.selected_cluster.get("merged_record") or {}
-                r_arcmin = rec.get(r_key)
-                cl_ra = self.selected_cluster.get("ra")
-                cl_dec = self.selected_cluster.get("dec")
-                if r_arcmin is not None and cl_ra is not None and cl_dec is not None:
-                    try:
-                        r_deg = float(r_arcmin) / 60.0
-                    except (TypeError, ValueError):
-                        r_deg = None
-                    if r_deg and r_deg == r_deg and r_deg > 0:
-                        cos_dec = math.cos(math.radians(float(cl_dec))) or 1.0
-                        dra = (ra - float(cl_ra)) * cos_dec
-                        ddec = dec - float(cl_dec)
-                        dist = np.sqrt(dra**2 + ddec**2)
-                        r_keep = np.where(dist <= r_deg)[0]
-                        if len(r_keep) > 0:
-                            ra = ra[r_keep]
-                            dec = dec[r_keep]
-                            pmem_zp = [pmem_zp[i] for i in r_keep]
-                            pmem_rs = [pmem_rs[i] for i in r_keep]
-                            flux_h_unif = [flux_h_unif[i] for i in r_keep]
-                            z_member = [z_member[i] for i in r_keep]
-                            phz_pdf = [phz_pdf[i] for i in r_keep]
-                            phz_mode1 = [phz_mode1[i] for i in r_keep]
-                            phz_70int = [phz_70int[i] for i in r_keep]
-                        else:
-                            ra = np.array([])
-            n_plotted = len(ra)
-            alert = _members_alert(n_table, n_plotted, cluster_id)
-            if n_plotted == 0:
+                return _members_alert(n_table, {}, cluster_id), dash.no_update, dash.no_update, dash.no_update, dash.no_update
+            cols = dict(zip(MEMBER_COLUMNS, self._fetch_member_radec(
+                matched_arr["OBJECT_ID"], data, matched=matched_arr)))
+            self.members_full = {int(cluster_id): cols}
+            traces, clicks, rows = self._member_traces(
+                cols, cluster_id, filter_mode, pmem_threshold, mag_filter_on, radius_filter_mode,
+                color=marker_color or "#000000",
+                size=int(marker_size) if marker_size is not None else 10,
+            )
+            alert = _members_alert(n_table, rows, cluster_id)
+            if not traces:
                 return alert, dash.no_update, dash.no_update, dash.no_update, dash.no_update
-            color = marker_color or "#000000"
-            size = int(marker_size) if marker_size is not None else 10
+            self._store_member_clicks(cluster_id, clicks)
+            trace_name = f"Members (ID {int(cluster_id)})"
             fig = go.Figure(current_figure)
             # Replace, don't stack: drop any members trace already plotted for this cluster
             fig.data = tuple(t for t in fig.data if not (getattr(t, "name", "") or "").startswith(trace_name))
-            fig.add_trace(self._build_members_trace(
-                ra, dec, cluster_id, color=color, size=size, pmem_zp=pmem_zp, pmem_rs=pmem_rs,
-                phz_median=z_member,
-            ))
+            fig.add_traces(traces)
             existing_shapes = (current_figure or {}).get("layout", {}).get("shapes") or []
             fig.update_layout(shapes=self._build_radius_shapes(existing_shapes))
             return alert, fig.to_dict(), False, False, False
@@ -2681,89 +2729,24 @@ class ClusterModalCallbacks:
             if cluster_id is None:
                 return dash.no_update, dash.no_update
             trace_name = f"Members (ID {int(cluster_id)})"
-            cache = (self.catred_handler.current_catred_data or {}) if self.catred_handler else {}
-            entry = cache.get(trace_name)
-            if not entry:
+            cols = self.members_full.get(int(cluster_id))
+            if not cols:
                 return dash.no_update, dash.no_update
-            ra = np.array(entry["ra"])
-            dec = np.array(entry["dec"])
-            pmem_zp = list(entry.get("pmem_zp", [float("nan")] * len(ra)))
-            pmem_rs = list(entry.get("pmem_rs", [float("nan")] * len(ra)))
-            flux_h_unif = list(entry.get("flux_h_unif", [float("nan")] * len(ra)))
-            z_member = list(entry.get(MEMBER_Z_COL, [float("nan")] * len(ra)))
-            if filter_mode in ("zp", "rs") and pmem_threshold is not None:
-                pmem_vals = pmem_zp if filter_mode == "zp" else pmem_rs
-                keep = np.array([
-                    i for i, v in enumerate(pmem_vals)
-                    if not (v != v) and v > pmem_threshold
-                ], dtype=int)
-                if len(keep) > 0:
-                    ra = ra[keep]
-                    dec = dec[keep]
-                    pmem_zp = [pmem_zp[i] for i in keep]
-                    pmem_rs = [pmem_rs[i] for i in keep]
-                    flux_h_unif = [flux_h_unif[i] for i in keep]
-                    z_member = [z_member[i] for i in keep]
-                else:
-                    ra = np.array([])
-            if len(ra) > 0 and mag_filter_on and self.richcl_maglim_handler and self.richcl_maglim_handler.available:
-                flux_arr = np.array(flux_h_unif)
-                mags = Magnitude.flux_to_magnitude(flux_arr.copy(), "H", "muJy")
-                mag_keep = np.array([
-                    i for i, (m, z) in enumerate(zip(mags, z_member))
-                    if not (m != m) and not (z != z)
-                    and m <= self.richcl_maglim_handler.get_maglim(float(z))
-                ], dtype=int)
-                if len(mag_keep) > 0:
-                    ra = ra[mag_keep]
-                    dec = dec[mag_keep]
-                    pmem_zp = [pmem_zp[i] for i in mag_keep]
-                    pmem_rs = [pmem_rs[i] for i in mag_keep]
-                    flux_h_unif = [flux_h_unif[i] for i in mag_keep]
-                    z_member = [z_member[i] for i in mag_keep]
-                else:
-                    ra = np.array([])
-            # Apply radius filter
-            if len(ra) > 0 and radius_filter_mode in ("zp", "rs") and self.selected_cluster:
-                import math
-                r_key = "RADIUS_ZP" if radius_filter_mode == "zp" else "RADIUS_RS"
-                rec = self.selected_cluster.get("merged_record") or {}
-                r_arcmin = rec.get(r_key)
-                cl_ra = self.selected_cluster.get("ra")
-                cl_dec = self.selected_cluster.get("dec")
-                if r_arcmin is not None and cl_ra is not None and cl_dec is not None:
-                    try:
-                        r_deg = float(r_arcmin) / 60.0
-                    except (TypeError, ValueError):
-                        r_deg = None
-                    if r_deg and r_deg == r_deg and r_deg > 0:
-                        cos_dec = math.cos(math.radians(float(cl_dec))) or 1.0
-                        dra = (ra - float(cl_ra)) * cos_dec
-                        ddec = dec - float(cl_dec)
-                        dist = np.sqrt(dra**2 + ddec**2)
-                        r_keep = np.where(dist <= r_deg)[0]
-                        if len(r_keep) > 0:
-                            ra = ra[r_keep]
-                            dec = dec[r_keep]
-                            pmem_zp = [pmem_zp[i] for i in r_keep]
-                            pmem_rs = [pmem_rs[i] for i in r_keep]
-                            z_member = [z_member[i] for i in r_keep]
-                        else:
-                            ra = np.array([])
             fig = go.Figure(current_figure)
             old_traces = [t for t in fig.data if (getattr(t, "name", "") or "").startswith(trace_name)]
             # Keep the plotted trace's colour/size; fall back to the pickers if it's gone
-            # (e.g. the previous filter left no members).
-            old_marker = old_traces[0].marker if old_traces else None
-            color = (old_marker.color if old_marker is not None else None) or marker_color or "#000000"
-            size = (old_marker.size if old_marker is not None else None) or marker_size or 10
+            # (e.g. the previous filter left no members). The ZP / RS colours of a comparison
+            # are not the picked one.
+            old_size = old_traces[0].marker.size if old_traces else None
+            old_color = next(
+                (t.marker.color for t in old_traces if not (t.meta or {}).get("member_set")), None)
             fig.data = tuple(t for t in fig.data if all(t is not o for o in old_traces))
-            if len(ra) > 0:
-                fig.add_trace(self._build_members_trace(
-                    ra, dec, cluster_id, color=color, size=int(size), pmem_zp=pmem_zp, pmem_rs=pmem_rs,
-                    phz_median=z_member,
-                ))
-            n_total = len(entry["ra"])
-            alert = _members_alert(n_total, len(ra), cluster_id)
+            traces, clicks, rows = self._member_traces(
+                cols, cluster_id, filter_mode, pmem_threshold, mag_filter_on, radius_filter_mode,
+                color=old_color or marker_color or "#000000", size=int(old_size or marker_size or 10),
+            )
+            self._store_member_clicks(cluster_id, clicks)
+            fig.add_traces(traces)
+            alert = _members_alert(len(cols["ra"]), rows, cluster_id)
             return fig.to_dict(), alert
 

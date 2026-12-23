@@ -218,7 +218,7 @@ After init, `setupCatalogs(aladin)` is called. It:
 
 1. Calls `aladin.removeLayers()` to clear stale overlays from previous data pushes.
 2. Hides the skeleton overlay.
-3. Creates one `A.catalog()` per layer: PZWAV and AMICO clusters, unmerged clusters, CATRED, each galaxy catalog and its matches, members, and the selected cluster (on top).
+3. Creates one `A.catalog()` per layer: PZWAV and AMICO clusters, unmerged clusters, CATRED, each galaxy catalog and its matches, members (two layers, "Members ZP" and "Members RS", with the ZP vs. RS filter), and the selected cluster (on top).
 4. Gives each source a canvas drawn by `window.cvMarkerStyle.draw` (`ui/marker_style.js`).
 
 **Markers look the same in both views.** The Plotly trace (`trace.marker`) is the only place where size, colour and shape are defined; the overlay callback reads them point by point, including CL-tile colours and Kron-radius sizes. The white outline and the yellow halo near CATRED data are drawn into the cluster's own canvas, so they cannot be clicked separately. Traces hidden on the map are left out.

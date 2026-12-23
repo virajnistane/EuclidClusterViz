@@ -132,6 +132,7 @@ class MarkerStyleTest(unittest.TestCase):
     def test_every_symbol_draws_its_own_shape(self):
         symbols = list(catalog_traces.SYMBOLS) + [
             "x-thin", "cross-thin", "circle-x-open", "circle-cross-open", "diamond-wide-open",
+            "diamond-tall-open",
         ]
         drawn = run_js(
             """return input.symbols.map(symbol => {
@@ -216,6 +217,20 @@ class OverlayLayersTest(unittest.TestCase):
                          ("star", 13, "#ff8800", "black", 0.6))
         self.assertEqual((selected["symbol"], selected["size"], selected["stroke"]),
                          ("square-open", 18, "yellow"))
+
+    def test_zp_and_rs_members_are_two_layers_in_their_own_colours(self):
+        def member_set(label, symbol, drawn, own):
+            return go.Scattergl(
+                x=RA, y=DEC, mode="markers", name=f"Members (ID 4) {label}",
+                marker=dict(symbol=symbol, size=10, color=drawn, line=dict(width=1.5, color=drawn)),
+                meta=dict(member_set=label.lower(), color=own))
+
+        layers = self.layers(  # RS greyed by the hover highlight
+            member_set("ZP", "diamond-wide-open", "#FF8C00", "#FF8C00"),
+            member_set("RS", "diamond-tall-open", "#c4c8cc", "#00BFFF"))
+        self.assertEqual([(la["name"], la["color"]) for la in layers],
+                         [("Members ZP", "#FF8C00"), ("Members RS", "#00BFFF")])
+        self.assertEqual([la["styles"][0]["style"]["stroke"] for la in layers], ["#FF8C00", "#00BFFF"])
 
     def test_hidden_and_marker_less_traces_are_left_out(self):
         hidden = cluster_trace("Merged PZWAV", "x-thin", ["red"] * 3, visible="legendonly")

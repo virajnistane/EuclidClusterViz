@@ -48,6 +48,8 @@
 
     // The set's colour on the map (open markers: the outline colour)
     function markerColor(trace, fallback) {
+        // "ZP vs. RS" members: the set's own colour, also while the hover highlight greys it
+        if (trace.meta && trace.meta.member_set) return trace.meta.color;
         var m = trace.marker || {};
         var c = (m.line && typeof m.line.color === 'string') ? m.line.color : m.color;
         return typeof c === 'string' && c.indexOf('rgba(100, 100, 100, 0)') !== 0 ? c : fallback;
